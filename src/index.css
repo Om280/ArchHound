@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+
+/* ArchHound design tokens: plant instrumentation.
+   Graphite structure, one energy colour (amber = pulses, firings, arrivals),
+   one estimate colour (teal = what the controller believes). */
+@theme {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-ink-950: #0a0b0d; /* page */
+  --color-ink-900: #111317; /* panels */
+  --color-ink-850: #161920;
+  --color-ink-800: #1c2028; /* raised */
+  --color-ink-700: #2a2f3a; /* hairlines */
+  --color-ink-500: #878e9c; /* muted text (AA on ink-950) */
+  --color-ink-300: #a3a9b5; /* secondary text */
+  --color-ink-100: #e7e9ee; /* primary text */
+
+  --color-amber-400: #ffb547; /* energy: pulses, firings */
+  --color-amber-500: #ff9f1c;
+  --color-amber-600: #e0820a;
+  --color-teal-300: #6ff0dc; /* estimate */
+  --color-teal-400: #2ee6c9;
+  --color-teal-600: #12a892;
+  --color-red-400: #ff5d5d; /* blockage / truth */
+  --color-ok-400: #7ddc6f; /* flow recovered */
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* controller colours used by every chart and the side-by-side view */
+:root {
+  --c-timer: #8a93a6;
+  --c-fireAll: #c77dff;
+  --c-nominal: #5aa9ff;
+  --c-archhound: #ffb547;
+  --c-ablation: #2ee6c9;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  background: var(--color-ink-950);
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100%;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-amber-400) 35%, transparent);
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-teal-400);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
