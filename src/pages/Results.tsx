@@ -81,8 +81,7 @@ export default function Results() {
     <MotionConfig reducedMotion="user">
       <main className="container-page flex flex-col gap-8 pb-24 pt-24">
         <motion.header {...fade(0)}>
-          <p className={`${micro} !text-amber-400`}>Results</p>
-          <h1 className="mt-2 text-3xl font-medium tracking-tight text-balance">What the batch says</h1>
+          <h1 className="text-3xl font-medium tracking-tight text-balance">Results</h1>
           <p className="num mt-3 flex flex-wrap items-center gap-3 text-xs text-ink-500">
             <ModeTag realism={mode} />
             {caption(batch?.trials ?? 200, mode)}

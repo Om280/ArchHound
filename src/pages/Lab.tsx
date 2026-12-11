@@ -106,8 +106,7 @@ export default function Lab() {
     <MotionConfig reducedMotion="user">
       <main className="container-page flex flex-col gap-8 pb-24 pt-24">
         <motion.header {...fade(0)}>
-          <p className={`${micro} !text-amber-400`}>Lab</p>
-          <h1 className="mt-2 text-3xl font-medium tracking-tight text-balance">Monte Carlo batches and sweeps</h1>
+          <h1 className="text-3xl font-medium tracking-tight text-balance">Monte Carlo batches and sweeps</h1>
           <p className="mt-3 max-w-[65ch] text-sm text-ink-300 text-pretty">
             Every trial re-seeds noise and moves the arch to a new wall position. All controllers see identical trials.{' '}
             <span className="num text-ink-500">{caption(batch?.trials ?? trials, batch ? batchReal : realism)}</span>

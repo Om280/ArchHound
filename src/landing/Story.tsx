@@ -1,13 +1,11 @@
 import { useMotionValueEvent, useReducedMotion, useScroll } from 'motion/react';
-import { Activity, Crosshair, Gauge, RotateCcw, Ruler, Zap, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { CtrlState } from '../sim/types';
-import { MicroLabel, h2Cls, ic } from './bits';
+import { MicroLabel, h2Cls } from './bits';
 import { Hopper, type Drive } from './Hopper';
 import { flowAt, flowMeasAt, fmtDt, latestBefore, type Rec } from './recording';
 
 const STEPS: CtrlState[] = ['CALIBRATE', 'SENSE', 'LOCALIZE', 'ACTUATE', 'MEASURE', 'ADAPT'];
-const ICONS: LucideIcon[] = [Ruler, Activity, Crosshair, Zap, Gauge, RotateCcw];
 // reduced motion: the one frame each chapter rests on
 const STILL = [0.5, 1, 1, 0.25, 1, 0.75];
 
@@ -138,10 +136,12 @@ export function Story({ main, esc }: { main: Rec; esc: Rec }) {
   return (
     <section aria-labelledby="how" className="relative">
       <div className="container-page pt-16 lg:pt-24">
-        <MicroLabel>How it works</MicroLabel>
         <h2 id="how" className={h2Cls}>
-          Six steps, one loop, every number from a real run.
+          One blockage, start to finish
         </h2>
+        <p className="mt-4 max-w-xl text-base leading-relaxed text-pretty text-ink-300">
+          A recorded run on a clean wall, seed {main.seed}. Scroll and the hopper on the right follows along. Every number on this page comes from that run.
+        </p>
       </div>
       <div className="container-page grid lg:grid-cols-2 lg:gap-12">
         {/* sticky stage: top half on phones, right column on desktop */}
@@ -166,11 +166,10 @@ export function Story({ main, esc }: { main: Rec; esc: Rec }) {
           {STEPS.map((s, i) => {
             const c = copy(i, main, esc);
             const live = i === view.i;
-            const Icon = ICONS[i];
             return (
               <li key={s} className="flex min-h-[90dvh] flex-col justify-center pt-[46vh] pb-10 lg:min-h-dvh lg:py-16" aria-current={live ? 'step' : undefined}>
                 <div className={`border-t pt-5 transition-colors duration-300 ${live ? 'border-ink-100' : 'border-ink-700'}`}>
-                  <MicroLabel n={`0${i + 1}`} icon={<Icon {...ic(16)} className={live ? 'text-amber-400' : 'text-ink-500'} />}>
+                  <MicroLabel n={`0${i + 1}`}>
                     {s}
                   </MicroLabel>
                   <h3 className="mt-4 text-[clamp(1.6rem,3vw,2.25rem)] leading-tight font-semibold tracking-[-0.03em] text-balance">{c.title}</h3>

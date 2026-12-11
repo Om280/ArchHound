@@ -2,7 +2,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, Play } from 'lucide-react';
 import { useRef } from 'react';
 import { navigate } from '../router';
-import { CountUp, MicroLabel, btnGhost, btnPrimary, ic, item } from './bits';
+import { CountUp, btnGhost, btnPrimary, ic, item } from './bits';
 import { Hopper, type Drive } from './Hopper';
 import { flowMeasAt, latestBefore, stateAt, type Rec } from './recording';
 
@@ -13,13 +13,10 @@ export function Hero({ rec }: { rec: Rec | null }) {
   return (
     <section className="container-page relative grid min-h-dvh items-center gap-8 pt-24 pb-12 lg:grid-cols-2 lg:gap-12">
       <motion.div initial="hidden" animate="show" transition={{ staggerChildren: 0.07, delayChildren: 0.05 }} className="relative z-10">
-        <motion.div variants={item}>
-          <MicroLabel>ArchHound · closed-loop hopper clearing</MicroLabel>
-        </motion.div>
-        <motion.h1 variants={item} className="mt-6 text-[clamp(2.6rem,5.6vw,4.5rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-balance">
+        <motion.h1 variants={item} className="text-[clamp(2.6rem,5.6vw,4.5rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-balance">
           Find the blockage.
           <br />
-          <span className="text-ink-300">Fire one cannon.</span>
+          Fire one cannon.
         </motion.h1>
         <motion.p variants={item} className="mt-6 max-w-[34rem] text-lg leading-relaxed text-pretty text-ink-300">
           ArchHound listens to vibrations on a hopper wall, works out where material has arched, fires the one air cannon placed to break it, then checks the
