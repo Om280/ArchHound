@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { cssVar, useTheme } from '../theme';
 
 // A short fading wave behind the mouse, like a flexural wave running along a wall.
 // Near any element marked `data-ripple-attract` the wave bends toward it and turns amber.
@@ -9,10 +10,13 @@ const REACH = 180; // px around an attractor where the trail bends
 
 export function CursorRipple() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const theme = useTheme();
   useEffect(() => {
     if (!matchMedia('(hover: hover) and (pointer: fine)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const cv = ref.current!;
     const ctx = cv.getContext('2d')!;
+    const amber = cssVar(theme === 'dark' ? '--amber-400' : '--amber-500');
+    const trail = cssVar('--ink-500');
     const pts: { x: number; y: number; t: number }[] = [];
     let raf = 0;
     let dpr = 1;
@@ -53,7 +57,8 @@ export function CursorRipple() {
         const x = b.x - (dy / len) * wob + (cx - b.x) * near * 0.08;
         const y = b.y + (dx / len) * wob + (cy - b.y) * near * 0.08;
         if (prev) {
-          ctx.strokeStyle = near > 0.05 ? `rgba(255,181,71,${(0.25 + 0.5 * near) * life})` : `rgba(163,169,181,${0.32 * life})`;
+          ctx.strokeStyle = near > 0.05 ? amber : trail;
+          ctx.globalAlpha = Math.max(0, near > 0.05 ? (0.3 + 0.55 * near) * life : 0.4 * life);
           ctx.lineWidth = 1 + near * 0.8;
           ctx.beginPath();
           ctx.moveTo(prev.x, prev.y);
@@ -81,6 +86,6 @@ export function CursorRipple() {
       removeEventListener('scroll', measure);
       removeEventListener('pointermove', onMove);
     };
-  }, []);
+  }, [theme]);
   return <canvas ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 h-full w-full" style={{ zIndex: 40 }} />;
 }

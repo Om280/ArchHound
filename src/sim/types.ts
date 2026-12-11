@@ -45,6 +45,8 @@ export interface ScenarioConfig {
   wave: WaveParams;
   duration: number; // s
   onset: number; // s, when the arch(es) form
+  /** Realistic mode: non-ideal plant effects (see src/sim/realism.ts). Default false = idealised model. */
+  realism?: boolean;
 }
 
 export type ControllerId = 'timer' | 'fireAll' | 'nominal' | 'archhound' | 'ablation';

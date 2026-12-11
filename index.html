@@ -5,16 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ArchHound Simulator</title>
     <meta name="description" content="Find the blockage, fire one cannon. An interactive simulator of a closed-loop hopper blockage-clearing controller, compared against four baselines." />
-    <meta name="theme-color" content="#0a0b0d" />
+    <meta name="theme-color" content="#f6f5f0" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta property="og:title" content="ArchHound Simulator" />
     <meta property="og:description" content="Find the blockage, fire one cannon. Closed-loop hopper clearing, simulated and compared." />
     <meta property="og:image" content="./og.png" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+      <script>
+      // set the theme before first paint (light by default)
+      try { document.documentElement.dataset.theme = localStorage.getItem('archhound-theme') === 'dark' ? 'dark' : 'light'; } catch (e) { document.documentElement.dataset.theme = 'light'; }
+    </script>
   </head>
   <body>
     <div id="root"></div>

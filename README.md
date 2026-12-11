@@ -5,9 +5,9 @@ An interactive, seeded simulator of ArchHound, a closed-loop controller that cle
 
 ![ArchHound landing page](docs/landing.jpg)
 
-| Simulator: side-by-side, synchronized playback | Results: auto-summary of the latest batch |
+| Simulator, Idealised: side-by-side, synchronized playback | Simulator, Realistic mode |
 |---|---|
-| ![Simulator](docs/simulator.jpg) | ![Results](docs/results.jpg) |
+| ![Simulator](docs/simulator.jpg) | ![Realistic simulator](docs/simulator-realistic.jpg) |
 
 > **Live demo:** _add your deployment URL here_ (e.g. `https://<you>.github.io/archhound/`)
 > **Reduced-order model.** This is not DEM or FEM. Wall waves, arches and discharge are modelled with simple physical laws so that thousands of seeded trials run in seconds in the browser. See [What is modelled](#what-is-modelled).
@@ -94,6 +94,30 @@ Measured over 200 trials:
 
 This preset is shown as a normal preset in the app and is never tuned.
 
+## Realistic mode
+
+The simulator has two modes, switchable in the Simulator and the Lab (`V` in the simulator, `?real=1` in the URL). **Idealised** is the default and is what every table above uses. **Realistic** adds non-ideal plant effects and, in the 3D view, a photoreal industrial look:
+
+- **Sensors:** correlated low-frequency noise and occasional impulsive spikes from nearby machinery; valve timing jitter on every shot.
+- **Wave medium:** wave speed drifts about 2% (1 sigma) between calibration and operation, and fill falls as material discharges, so the learned calibration goes slightly stale.
+- **Cannons:** about 12% unit-to-unit energy variation.
+- **Arches:** varying cohesion; a full arch can break only partway; a freed arch can re-form at the same spot (up to twice).
+- **Load cell:** extra lag, slow zero drift, higher noise, and a disturbance after every clearing shot.
+
+None of these constants were tuned for or against any controller; the timer interval is re-tuned for this mode on its own tuning seeds like everywhere else. Realistic numbers are not comparable with idealised ones and are never mixed in one table.
+
+Median time to clear, 200 trials, **Realistic mode**:
+
+| Preset | Timer | Fire-all | Nominal | ArchHound | No-cal |
+|---|---|---|---|---|---|
+| Clean wall | 4.65 s | **1.95 s** | 7.95 s | 2.20 s | 2.25 s |
+| Noisy plant | 4.65 s | **1.95 s** | 12.40 s | 3.85 s | 3.80 s |
+| Partial arch | 2.45 s | **2.15 s** | 3.55 s | 2.40 s | 2.45 s |
+| Two blockages | 12.65 s | 24.70 s | 19.50 s | **4.45 s** | 23.30 s |
+| Sensor failure + heavy noise | 4.65 s | **1.95 s** | 13.70 s | 3.85 s | 3.85 s |
+
+What changes: every controller gets slower and recovers less often, because re-arching and partial breaks are hard on everyone. ArchHound's median localization error on a clean wall grows from 0.14 m to 0.51 m, since its calibration drifts, and it uses about twice the air of fire-all. Fire-all wins the median in four of five presets. The exception is **two blockages**, where ArchHound is clearly ahead (4.45 s against 24.7 s for fire-all), because fire-all empties every tank into the first arch and then waits for the shared header to refill. On mean time to clear the clean preset is close (ArchHound 10.5 s, fire-all 12.0 s).
+
 ## What is modelled
 
 - **Geometry:** a cylinder plus a truncated cone. Distances run along the wall, found by unrolling the cylinder to a rectangle and the cone to an annular sector, minimizing over the seam crossing, and wrapping around the outlet hole. They are tested against a brute-force mesh shortest path.
@@ -144,7 +168,7 @@ npm run build      # static build in dist/
 
 The build is fully static (`base: './'`, hash routing), so `dist/` can be dropped on Vercel, Netlify or GitHub Pages as is. After deploying, change `og:image` in `index.html` to the absolute URL of `og.png`; most link-preview crawlers ignore relative image paths.
 
-Scenario links are shareable: `#/sim?preset=failure&seed=42`.
+Scenario links are shareable: `#/sim?preset=failure&seed=42`, add `&real=1` for Realistic mode. The site opens in light mode; the toggle in the top bar switches to dark.
 
 ## Keyboard (simulator)
 
@@ -152,4 +176,4 @@ Scenario links are shareable: `#/sim?preset=failure&seed=42`.
 
 ## Stack
 
-Vite, React, TypeScript, three.js via react-three-fiber/drei/postprocessing, Zustand, Recharts, Tailwind, Motion, Vitest.
+Vite, React, TypeScript, three.js via react-three-fiber/drei/postprocessing, Zustand, Recharts, Tailwind, Motion, Lucide icons, Vitest. Fonts (Inter Tight, IBM Plex Mono) are bundled, so the site makes no third-party requests.

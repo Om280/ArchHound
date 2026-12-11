@@ -1,7 +1,8 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import * as THREE from 'three';
 import { GRID_S, GRID_T, toXYZ, wallLength } from '../sim/geometry';
+import { cssVar, useTheme } from '../theme';
 import type { HopperGeom, WallPoint } from '../sim/types';
 import { archAt, flowAt, latestBefore, type Rec } from './recording';
 
@@ -15,10 +16,11 @@ export interface Drive {
   sharp: number;
 }
 
-const AMBER = new THREE.Color('#ffb547');
-const TEAL = new THREE.Color('#2ee6c9');
-const RED = new THREE.Color('#ff5d5d');
-const IDLE = new THREE.Color('#5b6270');
+// set from the theme tokens in Scene (shared by every hopper on the page; all follow the same theme)
+const AMBER = new THREE.Color();
+const TEAL = new THREE.Color();
+const RED = new THREE.Color();
+const IDLE = new THREE.Color();
 const RIPPLE_SPEED = 5; // m/s, visual: real flexural waves cross the wall in ~3 ms
 const RIPPLES = 8;
 const tmp = new THREE.Vector3();
@@ -70,27 +72,28 @@ const wallFrag = /* glsl */ `
 uniform sampler2D uHeat; uniform float uHeatAmt; uniform float uSharp;
 uniform vec4 uRip[${RIPPLES}]; uniform float uRipE[${RIPPLES}];
 uniform float uSpeed;
+uniform vec3 uGlass; uniform float uGlassA; uniform vec3 uLine; uniform vec3 uTeal; uniform vec3 uAmber;
 varying vec3 vPos; varying vec3 vN; varying vec2 vUv;
 void main(){
   float f = 1.0 - abs(normalize(vN).z);
   f = pow(f, 2.2);
-  vec3 col = vec3(0.64,0.66,0.71) * (0.05 + 0.5*f);
-  float a = 0.05 + 0.4*f;
+  vec3 col = uGlass * (0.05 + 0.5*f);
+  float a = (0.05 + 0.4*f) * uGlassA; // light paper needs a thinner tint than dark
   // hairline lattice
   vec2 g = abs(fract(vUv * vec2(24.0, 12.0) - 0.5) - 0.5) / fwidth(vUv * vec2(24.0, 12.0));
   float line = 1.0 - min(min(g.x, g.y), 1.0);
-  col += vec3(0.5,0.53,0.6) * line * 0.12; a += line * 0.05;
+  col = mix(col, uLine, line * 0.25); a += line * 0.05;
   // posterior heat map (teal)
   float h = texture2D(uHeat, vec2(vUv.x + 0.5/${GRID_T}.0, vUv.y)).r;
   h = pow(h, uSharp) * uHeatAmt;
-  col = mix(col, vec3(0.18,0.9,0.79), clamp(h,0.0,1.0)*0.9); a += h*0.55;
+  col = mix(col, uTeal, clamp(h,0.0,1.0)*0.9); a += h*0.55;
   // interrogation / clearing ripples (amber)
   for (int i=0;i<${RIPPLES};i++){
     if (uRipE[i] <= 0.0) continue;
     float d = distance(vPos, uRip[i].xyz);
     float r = uRip[i].w * uSpeed;
     float ring = exp(-pow((d - r)/0.14, 2.0)) * exp(-uRip[i].w*1.6) * uRipE[i];
-    col += vec3(1.0,0.71,0.28) * ring; a += ring*0.7;
+    col = mix(col, uAmber, clamp(ring,0.0,1.0)); a += ring*0.7;
   }
   gl_FragColor = vec4(col, clamp(a,0.0,0.95));
 }`;
@@ -133,11 +136,18 @@ function Scene({
           uSpeed: { value: RIPPLE_SPEED },
           uRip: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4()) },
           uRipE: { value: new Array(RIPPLES).fill(0) },
+          uGlass: { value: new THREE.Color() },
+          uGlassA: { value: 1 },
+          uLine: { value: new THREE.Color() },
+          uTeal: { value: new THREE.Color() },
+          uAmber: { value: new THREE.Color() },
         },
       }),
     [heat],
   );
-  useEffect(() => () => (geo.dispose(), mat.dispose(), heat.dispose()), [geo, mat, heat]);
+  const rimMat = useMemo(() => new THREE.LineBasicMaterial({ transparent: true, opacity: 0.7 }), []);
+  const dotMat = useMemo(() => new THREE.PointsMaterial({ size: 0.045, transparent: true, opacity: 0.8, sizeAttenuation: true, depthWrite: false }), []);
+  useEffect(() => () => (geo.dispose(), mat.dispose(), heat.dispose(), rimMat.dispose(), dotMat.dispose()), [geo, mat, heat, rimMat, dotMat]);
 
   const cannonPos = useMemo(() => cfg.cannons.map((c) => v3(h, c, 0.14)), [cfg, h]);
   const sensorPos = useMemo(() => cfg.sensors.map((s) => v3(h, s.at, 0.06)), [cfg, h]);
@@ -184,6 +194,29 @@ function Scene({
   const lastRec = useRef<Rec | null>(null);
   const lastEst = useRef<unknown>(null);
   const { invalidate } = useThree();
+  const theme = useTheme();
+
+  // Theme: tokens resolved on every toggle. Shader uniforms take the raw sRGB numbers (no colour management in the custom shader).
+  useLayoutEffect(() => {
+    const dark = theme === 'dark';
+    const amber = cssVar(dark ? '--amber-400' : '--amber-500');
+    AMBER.set(amber);
+    TEAL.set(cssVar('--teal-400'));
+    RED.set(cssVar('--red-400'));
+    IDLE.set(cssVar('--ink-500'));
+    rimMat.color.set(cssVar('--ink-500'));
+    dotMat.color.set(cssVar('--ink-300'));
+    for (const m of [arch.current, archDot.current]) (m?.material as THREE.MeshBasicMaterial | undefined)?.color.copy(RED);
+    (est.current?.material as THREE.MeshBasicMaterial | undefined)?.color.copy(TEAL);
+    const u = mat.uniforms;
+    const raw = (c: THREE.Color, v: string) => c.setStyle(v, THREE.LinearSRGBColorSpace);
+    raw(u.uGlass.value, cssVar('--ink-300'));
+    u.uGlassA.value = dark ? 1 : 0.4;
+    raw(u.uLine.value, cssVar('--ink-500'));
+    raw(u.uTeal.value, cssVar('--teal-400'));
+    raw(u.uAmber.value, amber);
+    invalidate();
+  }, [theme, mat, rimMat, dotMat, invalidate]);
 
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
@@ -302,13 +335,9 @@ function Scene({
     <group ref={group} position={[0, -3.4, 0]}>
       <mesh geometry={geo} material={mat} renderOrder={2} />
       {rims.map((g, i) => (
-        <lineLoop key={i} geometry={g}>
-          <lineBasicMaterial color="#5b6270" transparent opacity={0.7} />
-        </lineLoop>
+        <lineLoop key={i} geometry={g} material={rimMat} />
       ))}
-      <points geometry={parts.geom}>
-        <pointsMaterial size={0.045} color="#c9ced8" transparent opacity={0.8} sizeAttenuation depthWrite={false} />
-      </points>
+      <points geometry={parts.geom} material={dotMat} />
       {cannonPos.map((p, i) => (
         <mesh key={i} position={p} ref={(m) => void (m && (cannons.current[i] = m))} onUpdate={(m) => m.lookAt(p.x * 2, p.y, p.z * 2)}>
           <boxGeometry args={[0.2, 0.2, 0.26]} />

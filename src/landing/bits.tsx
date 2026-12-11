@@ -18,12 +18,16 @@ export function Reveal({ children, className, as = 'div' }: { children: ReactNod
   );
 }
 
-export const MicroLabel = ({ n, children }: { n?: string; children: ReactNode }) => (
-  <p className="font-mono text-[11px] tracking-[0.14em] text-ink-300 uppercase">
-    {n && <span className="text-[#878e9c]">{n} / </span>}
+export const MicroLabel = ({ n, icon, children }: { n?: string; icon?: ReactNode; children: ReactNode }) => (
+  <p className="flex items-center gap-2 font-mono text-2xs tracking-[0.08em] text-ink-300 uppercase">
+    {icon}
+    {n && <span className="text-ink-500">{n} /</span>}
     {children}
   </p>
 );
+
+/** lucide defaults for this site: stroke 1.75, sizes 14/16/18/20 only */
+export const ic = (size: 14 | 16 | 18 | 20 = 16) => ({ size, strokeWidth: 1.75, 'aria-hidden': true as const });
 
 /** Counts up to `value` once on screen; plain text under reduced motion. */
 export function CountUp({ value, digits = 0, className }: { value: number; digits?: number; className?: string }) {
@@ -47,7 +51,10 @@ export function CountUp({ value, digits = 0, className }: { value: number; digit
   );
 }
 
+/** every section h2 on the landing page */
+export const h2Cls = 'mt-4 max-w-3xl text-[clamp(2rem,4.2vw,3.25rem)] leading-[1.04] font-semibold tracking-[-0.035em] text-balance';
+
 export const btnPrimary =
-  'inline-flex h-11 items-center gap-2 rounded-full bg-ink-100 px-5 text-sm font-medium text-ink-950 transition-[transform,background-color] duration-150 ease-out hover:bg-white active:scale-[0.97]';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-sm py-2 bg-ink-100 px-5 text-sm font-medium text-ink-950 transition-[transform,background-color] duration-150 ease-out hover:bg-ink-300 active:scale-[0.97] [&_svg]:transition-transform hover:[&_svg]:translate-x-0.5';
 export const btnGhost =
-  'inline-flex h-11 items-center gap-2 rounded-full border border-ink-700 bg-ink-950/60 px-5 text-sm text-ink-100 backdrop-blur-sm transition-[transform,border-color] duration-150 ease-out hover:border-ink-500 active:scale-[0.97]';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-sm py-2 border border-ink-700 bg-ink-900/70 px-5 text-sm font-medium text-ink-100 backdrop-blur-sm transition-[transform,border-color,background-color] duration-150 ease-out hover:border-ink-500 hover:bg-ink-900 active:scale-[0.97] [&_svg]:transition-transform hover:[&_svg]:translate-x-0.5';

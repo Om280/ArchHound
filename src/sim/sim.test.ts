@@ -98,4 +98,18 @@ describe('simulation', () => {
     const rows = runTrials(PRESETS[0].make(3), ['timer', 'fireAll', 'archhound'], 0, 12, 3);
     for (const s of summarize(rows, ['timer', 'fireAll', 'archhound'])) expect(s.recoveryRate).toBeGreaterThan(0.8);
   });
+
+  it('realistic mode is deterministic, off by default, and does not change idealised results', () => {
+    const a = runScenario(baseConfig(5), 'archhound').metrics;
+    const b = runScenario({ ...baseConfig(5), realism: false }, 'archhound').metrics;
+    expect(a).toEqual(b);
+    const r1 = runScenario({ ...baseConfig(5), realism: true }, 'archhound');
+    const r2 = runScenario({ ...baseConfig(5), realism: true }, 'archhound');
+    expect(r1.metrics).toEqual(r2.metrics);
+    expect(r1.events.length).toBe(r2.events.length);
+    // the realistic load cell is visibly different from the idealised one
+    const ideal = runScenario(baseConfig(5), 'timer').trace!.flowMeas;
+    const real = runScenario({ ...baseConfig(5), realism: true }, 'timer').trace!.flowMeas;
+    expect(real.some((x, i) => Math.abs(x - ideal[i]) > 0.05)).toBe(true);
+  });
 });

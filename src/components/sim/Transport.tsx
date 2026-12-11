@@ -1,3 +1,4 @@
+import { Pause, Play, RotateCcw, SkipBack, SkipForward, StepBack, StepForward } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { clock, onFrame, seek, SPEEDS, useClock } from '../../scene/clock';
 import type { RunView } from '../../scene/runData';
@@ -29,7 +30,8 @@ export function togglePlay() {
   s.setPlaying(!s.playing);
 }
 
-const TICK_COLOR = { clear: '#ffb547', detect: '#ff5d5d', recovered: '#7ddc6f', estimate: '#2ee6c9' } as const;
+const TICK_COLOR = { clear: 'var(--color-amber-400)', detect: 'var(--color-red-400)', recovered: 'var(--color-ok-400)', estimate: 'var(--color-teal-400)' } as const;
+const I = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const;
 
 export function Transport({ runs, order, selected }: { runs: Partial<Record<ControllerId, RunView>>; order: ControllerId[]; selected: ControllerId }) {
   const { playing, speed, setSpeed } = useClock();
@@ -50,35 +52,35 @@ export function Transport({ runs, order, selected }: { runs: Partial<Record<Cont
     seek(((e.clientX - r.left) / r.width) * clock.duration);
   };
   const btn =
-    'grid h-8 min-w-7 place-items-center rounded-md px-1 sm:min-w-8 sm:px-2 text-ink-300 transition-[transform,color,background-color] duration-150 hover:bg-ink-800 hover:text-ink-100 active:scale-[0.97]';
+    'grid h-8 w-8 shrink-0 place-items-center rounded-sm text-ink-300 transition-[transform,color,background-color] duration-150 hover:bg-ink-800 hover:text-ink-100 active:scale-[0.97]';
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl sm:gap-x-3 border border-ink-700/60 bg-ink-900/80 px-3 py-2 backdrop-blur-md">
-      <div className="flex items-center gap-0.5">
-        <button className={btn} onClick={() => jumpEvent(runs[selected], -1)} aria-label="Previous event (Shift+Left)" title="Previous event (Shift+←)">
-          <Icon d="M7 6v12M18 6l-8 6 8 6z" />
+    <div className="surface flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 shadow-pop">
+      <div className="flex items-center gap-1">
+        <button className={btn} onClick={() => jumpEvent(runs[selected], -1)} aria-label="Previous event (Shift+Left)" title="Previous event (Shift+Left)">
+          <SkipBack {...I} />
         </button>
-        <button className={btn} onClick={() => stepFrame(-1)} aria-label="Step back one frame (Left)" title="Step back (←)">
-          <Icon d="M15 6l-6 6 6 6" />
+        <button className={btn} onClick={() => stepFrame(-1)} aria-label="Step back one frame (Left)" title="Step back (Left)">
+          <StepBack {...I} />
         </button>
         <button
-          className={`${btn} bg-ink-100 !text-ink-950 hover:!bg-white`}
+          className={`${btn} bg-ink-100 text-ink-950 hover:bg-ink-300 hover:text-ink-950`}
           onClick={togglePlay}
           aria-label={playing ? 'Pause (Space)' : 'Play (Space)'}
           title={playing ? 'Pause (Space)' : 'Play (Space)'}
         >
-          {playing ? <Icon d="M8 5v14M16 5v14" /> : <Icon d="M7 5l12 7-12 7z" fill />}
+          {playing ? <Pause {...I} /> : <Play {...I} />}
         </button>
-        <button className={btn} onClick={() => stepFrame(1)} aria-label="Step forward one frame (Right)" title="Step forward (→)">
-          <Icon d="M9 6l6 6-6 6" />
+        <button className={btn} onClick={() => stepFrame(1)} aria-label="Step forward one frame (Right)" title="Step forward (Right)">
+          <StepForward {...I} />
         </button>
-        <button className={btn} onClick={() => jumpEvent(runs[selected], 1)} aria-label="Next event (Shift+Right)" title="Next event (Shift+→)">
-          <Icon d="M17 6v12M6 6l8 6-8 6z" />
+        <button className={btn} onClick={() => jumpEvent(runs[selected], 1)} aria-label="Next event (Shift+Right)" title="Next event (Shift+Right)">
+          <SkipForward {...I} />
         </button>
         <button className={btn} onClick={() => (seek(0), useClock.getState().setPlaying(true))} aria-label="Restart (R)" title="Restart (R)">
-          <Icon d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4" />
+          <RotateCcw {...I} />
         </button>
       </div>
-      <span className="num w-[3.75rem] text-xs text-ink-300 sm:w-[4.5rem]">
+      <span className="num order-last w-16 shrink-0 text-xs text-ink-300 sm:order-none">
         <span ref={time}>00.00</span> s
       </span>
       <div
@@ -89,7 +91,7 @@ export function Transport({ runs, order, selected }: { runs: Partial<Record<Cont
         aria-valuemin={0}
         aria-valuemax={clock.duration}
         aria-valuenow={0}
-        className="relative order-last h-9 min-w-0 flex-[1_1_100%] cursor-pointer touch-none select-none sm:order-none sm:flex-1"
+        className="relative order-last h-9 min-w-0 flex-1 basis-48 cursor-pointer touch-none select-none rounded-xs sm:order-none sm:basis-auto"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           scrubTo(e);
@@ -122,12 +124,12 @@ export function Transport({ runs, order, selected }: { runs: Partial<Record<Cont
           <span className="absolute -top-0.5 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-ink-100" />
         </div>
       </div>
-      <label className="flex items-center gap-1.5 text-xs text-ink-500">
+      <label className="ml-auto flex items-center gap-2 text-xs text-ink-500 sm:ml-0">
         <span className="sr-only sm:not-sr-only">Speed</span>
         <select
           value={speed}
           onChange={(e) => setSpeed(Number(e.target.value))}
-          className="num rounded-md border border-ink-700 bg-ink-850 px-1.5 py-1 text-xs text-ink-100"
+          className="num h-8 rounded-xs border border-ink-700 bg-ink-850 px-2 text-xs text-ink-100"
           aria-label="Playback speed (+/-)"
         >
           {SPEEDS.map((s) => (
@@ -138,13 +140,5 @@ export function Transport({ runs, order, selected }: { runs: Partial<Record<Cont
         </select>
       </label>
     </div>
-  );
-}
-
-export function Icon({ d, fill }: { d: string; fill?: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d={d} />
-    </svg>
   );
 }

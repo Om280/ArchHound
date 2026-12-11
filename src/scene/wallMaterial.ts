@@ -45,7 +45,7 @@ void main() {
 const frag = /* glsl */ `
 #define TAU 6.28318530718
 #define PI 3.14159265359
-uniform float uT, uL, uR, uH, uR0, uVis, uMaxAge, uNC, uFireN, uHeatA, uEstA, uTrueN;
+uniform float uT, uL, uR, uH, uR0, uVis, uMaxAge, uNC, uFireN, uHeatA, uEstA, uTrueN, uLight, uBase;
 uniform float uFireT[${MAX_FIRES}];
 uniform float uFireC[${MAX_FIRES}];
 uniform float uFireE[${MAX_FIRES}];
@@ -54,6 +54,7 @@ uniform sampler2D uHeat;
 uniform vec2 uEst;
 uniform vec2 uTrue[2];
 uniform vec3 uTrueCol[2];
+uniform vec3 uLine, uAmber, uTeal;
 varying vec2 vUv; varying vec3 vN; varying vec3 vView;
 
 float gridLine(float x) { float w = fwidth(x); return 1.0 - min(abs(fract(x - 0.5) - 0.5) / max(w, 1e-4), 1.0); }
@@ -61,6 +62,13 @@ float radiusAt(float s) { return s <= uH ? uR : uR - (s - uH) * (uR - uR0) / (uL
 vec2 wallDelta(vec2 a, vec2 b) {
   float d = mod(a.x - b.x + PI, TAU) - PI;
   return vec2(d * radiusAt(a.y), a.y - b.y);
+}
+// light backgrounds: composite layers "over" each other (additive glow would wash out to white)
+void over(inout vec3 col, inout float a, vec3 c, float la) {
+  la = clamp(la, 0.0, 1.0);
+  float na = la + a * (1.0 - la);
+  col = (c * la + col * a * (1.0 - la)) / max(na, 1e-4);
+  a = na;
 }
 
 void main() {
@@ -70,25 +78,24 @@ void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(vView);
   float fres = pow(1.0 - abs(dot(n, v)), 3.0);
-  vec3 col = vec3(0.50, 0.58, 0.70) * (0.04 + 0.6 * fres);
-  float a = 0.04 + 0.34 * fres;
+  bool light = uLight > 0.5;
+  vec3 col = light ? uLine : vec3(0.50, 0.58, 0.70) * (0.04 + 0.6 * fres);
+  float a = uBase * (light ? 0.03 + 0.42 * fres : 0.04 + 0.34 * fres);
 
   // hairline rings every 0.5 m down the wall, meridians every 15 degrees, seam between cylinder and cone
   float g = max(gridLine(s / 0.5) * 0.45, gridLine(th / (TAU / 24.0)) * 0.25);
-  g = max(g, 1.0 - min(abs(s - uH) / px, 1.0));
-  col += vec3(0.62, 0.68, 0.78) * g * 0.32;
-  a += g * 0.16;
+  g = max(g, 1.0 - min(abs(s - uH) / px, 1.0)) * uBase;
+  if (light) over(col, a, uLine, g * 0.4);
+  else { col += vec3(0.62, 0.68, 0.78) * g * 0.32; a += g * 0.16; }
 
   // localization posterior (teal), with iso-lines
   float hm = texture2D(uHeat, vec2(vUv.x + 0.5 / 48.0, vUv.y)).r;
   float heat = pow(hm, 0.35) * uHeatA;
   float iso = gridLine(hm * 5.0) * step(0.1, hm) * uHeatA;
-  vec3 teal = vec3(0.18, 0.90, 0.79);
-  col += teal * (heat * 0.95 + iso * 0.7);
-  a += heat * 0.5 + iso * 0.35;
+  if (light) over(col, a, uTeal, heat * 0.5 + iso * 0.7);
+  else { col += uTeal * (heat * 0.95 + iso * 0.7); a += heat * 0.5 + iso * 0.35; }
 
   // flexural wave rings from each recent firing (geodesic distance texture per cannon)
-  vec3 amber = vec3(1.0, 0.71, 0.28);
   float vy = clamp(vUv.y, 0.5 / 40.0, 1.0 - 0.5 / 40.0);
   for (int i = 0; i < ${MAX_FIRES}; i++) {
     if (float(i) >= uFireN) break;
@@ -98,8 +105,8 @@ void main() {
     float E = uFireE[i];
     float w = 0.05 + 0.14 * E;
     float ring = exp(-pow((d - age * uVis) / w, 2.0)) * (0.3 + 1.7 * E) * exp(-0.12 * d) * (1.0 - age / uMaxAge);
-    col += amber * ring * 2.4;
-    a += ring * 0.8;
+    if (light) over(col, a, uAmber, ring * 0.9);
+    else { col += uAmber * ring * 2.4; a += ring * 0.8; }
   }
 
   // estimate crosshair (teal)
@@ -110,8 +117,8 @@ void main() {
     float arm = step(0.1, rr) * step(rr, 0.5);
     float cr = max(1.0 - smoothstep(0.0, px, abs(dd.x)), 1.0 - smoothstep(0.0, px, abs(dd.y))) * arm;
     float ce = max(ringE, cr) * uEstA;
-    col += teal * ce * 2.2;
-    a += ce;
+    if (light) over(col, a, uTeal, ce);
+    else { col += uTeal * ce * 2.2; a += ce; }
   }
 
   // true blockage: dashed ring
@@ -120,8 +127,8 @@ void main() {
     vec2 dd = wallDelta(vec2(th, s), uTrue[k]);
     float rr = length(dd);
     float ring = (1.0 - smoothstep(0.0, px * 1.5, abs(rr - 0.36))) * step(0.0, sin(atan(dd.y, dd.x) * 10.0));
-    col += uTrueCol[k] * ring * 1.8;
-    a += ring * 0.9;
+    if (light) over(col, a, uTrueCol[k], ring);
+    else { col += uTrueCol[k] * ring * 1.8; a += ring * 0.9; }
   }
 
   gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
@@ -155,6 +162,12 @@ export function makeWallMaterial(h: HopperGeom, dist: Texture, heat: Texture, nC
       uTrue: { value: [new Vector2(), new Vector2()] },
       uTrueCol: { value: [new Vector3(), new Vector3()] },
       uTrueN: { value: 0 },
+      uLight: { value: 0 },
+      uBase: { value: 1 },
+      uLine: { value: new Vector3(0.2, 0.22, 0.26) },
+      // dark-theme defaults (HDR, feed the bloom); light theme overrides them from CSS tokens
+      uAmber: { value: new Vector3(1.0, 0.71, 0.28) },
+      uTeal: { value: new Vector3(0.18, 0.9, 0.79) },
     },
   });
 }

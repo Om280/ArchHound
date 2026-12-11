@@ -4,6 +4,7 @@ import { geodesic, gridPoint, toXYZ } from './geometry';
 import { GRID_N, localizeDelays, localizeTdoa, type Estimate, type PathTables } from './localize';
 import { gauss, rngFor, STREAM } from './rng';
 import type { ControllerId, CtrlState, Metrics, RunResult, ScenarioConfig, SimEvent, Trace, WallPoint } from './types';
+import { addCorrelatedNoise, maybeSpike, REAL } from './realism';
 import { addNoise, addPulse, FS, measureArrival, pulseAmp, pulseSigma, WIN, WIN_LEAD } from './waves';
 
 // ---------- geometry tables, cached per hopper/cannon/sensor layout ----------
@@ -64,7 +65,25 @@ export function runScenario(cfg: ScenarioConfig, controller: ControllerId, opts:
   const sGain = cfg.sensors.map((s) => (s.alive ? Math.max(0.2, 1 + W.mountingGain * gauss(rs)) : 0));
   const cLat = cfg.cannons.map(() => 0.05e-3 * gauss(rs));
 
-  const arches = cfg.blockages.map((b) => ({ at: b.at, initial: b.state, state: 'free' as 'free' | 'partial' | 'full', formed: false }));
+  const arches = cfg.blockages.map((b) => ({
+    at: b.at,
+    initial: b.state,
+    state: 'free' as 'free' | 'partial' | 'full',
+    formed: false,
+    reformAt: Infinity,
+    reforms: 0,
+  }));
+  // realistic mode only: extra scenario draws come after all idealised draws, so idealised runs are unchanged
+  const real = !!cfg.realism;
+  const drift = real ? Math.max(-0.05, Math.min(0.05, REAL.speedDrift * gauss(rs))) : 0;
+  const cGain = cfg.cannons.map(() => (real ? Math.exp(REAL.cannonEnergySd * gauss(rs)) : 1));
+  const cohesion = arches.map(() => (real ? Math.exp(REAL.cohesionSd * gauss(rs)) : 1));
+  const lcPhase = real ? 2 * Math.PI * rs() : 0;
+  /** wave speed at time t: thermal drift since calibration (t=0) plus the fill falling as material discharges */
+  const vAt = (tt: number) =>
+    real ? waveSpeed(cfg, Math.max(0, cfg.fill - REAL.fillFall * tt)) * (1 + drift * Math.min(1, tt / Math.max(1, cfg.onset))) : v;
+  let lcF = 1; // lagged load-cell signal (realistic mode)
+  const shocks: { t: number; s: number }[] = [];
   const dArchC = arches.map((a) => cfg.cannons.map((c) => geodesic(h, a.at, c)));
   const dArchS = arches.map((a) => cfg.sensors.map((s) => geodesic(h, a.at, s.at)));
 
@@ -113,14 +132,18 @@ export function runScenario(cfg: ScenarioConfig, controller: ControllerId, opts:
         keep *= 1 - W.blockDamp * sev * inf;
       });
       const sig = pulseSigma(d, W.dispersion);
-      const amp = sGain[s] * pulseAmp(d, energy, W.atten) * keep;
+      const amp = sGain[s] * pulseAmp(d, energy * cGain[k], W.atten) * keep;
       const x = new Float32Array(WIN);
       for (let r = 0; r < reps; r++) {
         const rn = rngFor(cfg.seed, STREAM.noise, keyA, k, s, r);
-        const ta = d / v + sOff[s] + cLat[k] + delay + W.jitter * gauss(rn) - t0;
+        const ta = d / vAt(t) + sOff[s] + cLat[k] + delay + W.jitter * gauss(rn) + (real ? REAL.valveJitter * gauss(rn) : 0) - t0;
         const one = new Float32Array(WIN);
         addPulse(one, ta, amp, sig);
         addNoise(one, W.noise, rn);
+        if (real) {
+          addCorrelatedNoise(one, REAL.corrNoise * W.noise, REAL.corrTau, FS, rn);
+          maybeSpike(one, REAL.spikeAmp * W.noise, REAL.spikeProb, rn);
+        }
         for (let n = 0; n < WIN; n++) x[n] += one[n] / reps;
       }
       const m = measureArrival(x, WIN_LEAD - 1.5e-3, WIN_LEAD + 1.5e-3, pulseSigma(d, W.dispersion));
@@ -157,12 +180,18 @@ export function runScenario(cfg: ScenarioConfig, controller: ControllerId, opts:
       ev({ t, kind: 'fire', cannon: k, energy, purpose: 'clear' });
       arches.forEach((a, ai) => {
         if (!a.formed || a.state === 'free') return;
-        const p = breakProb(dArchC[ai][k], energy, a.state);
+        const p = breakProb(dArchC[ai][k], (energy * cGain[k]) / cohesion[ai], a.state);
         if (rngFor(cfg.seed, STREAM.arch, step, k, ai)() < p) {
-          a.state = 'free';
-          ev({ t, kind: 'break', arch: ai, cannon: k });
+          const partial = real && a.state === 'full' && rngFor(cfg.seed, STREAM.arch, step, k, ai, 1)() < REAL.partialBreak;
+          a.state = partial ? 'partial' : 'free';
+          if (!partial) {
+            ev({ t, kind: 'break', arch: ai, cannon: k });
+            if (real && a.reforms < REAL.maxReforms && rngFor(cfg.seed, STREAM.arch, step, k, ai, 2)() < REAL.reformProb)
+              a.reformAt = t + REAL.reformMin + (REAL.reformMax - REAL.reformMin) * rngFor(cfg.seed, STREAM.arch, step, k, ai, 3)();
+          }
         }
       });
+      if (real) shocks.push({ t, s: rngFor(cfg.seed, STREAM.loadcell, step, k, 99)() < 0.5 ? -1 : 1 });
       return true;
     },
     state(s) {
@@ -200,7 +229,7 @@ export function runScenario(cfg: ScenarioConfig, controller: ControllerId, opts:
           const d = dArchS[ai][s];
           const x = new Float32Array(WIN * 2);
           const amp = src && src.formed && src.state !== 'free' ? sGain[s] * pulseAmp(d, 0.3, W.atten) : 0;
-          addPulse(x, tEmit + d / v + sOff[s] + W.jitter * gauss(rn), amp, pulseSigma(d, W.dispersion));
+          addPulse(x, tEmit + d / vAt(t) + sOff[s] + W.jitter * gauss(rn), amp, pulseSigma(d, W.dispersion));
           addNoise(x, W.noise, rn);
           const m = measureArrival(x, 0.5e-3, (WIN * 2) / FS - 0.5e-3, pulseSigma(d, W.dispersion));
           return m.snr >= SNR_GATE && (!cal || cal.alive[s]) ? m.t : NaN;
@@ -272,9 +301,24 @@ export function runScenario(cfg: ScenarioConfig, controller: ControllerId, opts:
           a.formed = true;
           a.state = a.initial;
         }
+    if (real)
+      arches.forEach((a, ai) => {
+        if (a.state === 'free' && t >= a.reformAt) {
+          a.state = 'full';
+          a.reformAt = Infinity;
+          a.reforms++;
+          ev({ t, kind: 'caption', text: `Arch ${ai + 1} re-formed at the same spot.` });
+        }
+      });
     const trueFlow = arches.reduce((f, a) => f * (!a.formed || a.state === 'free' ? 1 : a.state === 'partial' ? 0.4 : 0), 1);
     flow += ((trueFlow - flow) * dt) / PHYS.flowTau;
-    flowMeas = flow + PHYS.loadcellNoise * gauss(rngFor(cfg.seed, STREAM.loadcell, step));
+    if (real) {
+      lcF += ((flow - lcF) * dt) / REAL.lcLag;
+      let shock = 0;
+      for (const sh of shocks) if (t >= sh.t) shock += sh.s * REAL.lcShock * Math.exp(-(t - sh.t) / REAL.lcShockTau);
+      flowMeas =
+        lcF + REAL.lcNoise * gauss(rngFor(cfg.seed, STREAM.loadcell, step)) + REAL.lcDrift * Math.sin((2 * Math.PI * t) / 45 + lcPhase) + shock;
+    } else flowMeas = flow + PHYS.loadcellNoise * gauss(rngFor(cfg.seed, STREAM.loadcell, step));
     lowFor = flowMeas < PHYS.detectLevel ? lowFor + dt : 0;
     // shared air header refills one empty tank per rechargeTime, split across tanks that need it
     const needing = tank.filter((p) => p < 1).length;

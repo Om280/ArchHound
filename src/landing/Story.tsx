@@ -1,11 +1,13 @@
 import { useMotionValueEvent, useReducedMotion, useScroll } from 'motion/react';
+import { Activity, Crosshair, Gauge, RotateCcw, Ruler, Zap, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { CtrlState } from '../sim/types';
-import { MicroLabel } from './bits';
+import { MicroLabel, h2Cls, ic } from './bits';
 import { Hopper, type Drive } from './Hopper';
 import { flowAt, flowMeasAt, fmtDt, latestBefore, type Rec } from './recording';
 
 const STEPS: CtrlState[] = ['CALIBRATE', 'SENSE', 'LOCALIZE', 'ACTUATE', 'MEASURE', 'ADAPT'];
+const ICONS: LucideIcon[] = [Ruler, Activity, Crosshair, Zap, Gauge, RotateCcw];
 // reduced motion: the one frame each chapter rests on
 const STILL = [0.5, 1, 1, 0.25, 1, 0.75];
 
@@ -135,15 +137,15 @@ export function Story({ main, esc }: { main: Rec; esc: Rec }) {
   const d = drive.current;
   return (
     <section aria-labelledby="how" className="relative">
-      <div className="mx-auto max-w-7xl px-5 pt-28 sm:px-8">
+      <div className="container-page pt-16 lg:pt-24">
         <MicroLabel>How it works</MicroLabel>
-        <h2 id="how" className="mt-4 max-w-2xl text-[clamp(2rem,4.2vw,3.4rem)] leading-[1.02] font-semibold tracking-[-0.03em]">
+        <h2 id="how" className={h2Cls}>
           Six steps, one loop, every number from a real run.
         </h2>
       </div>
-      <div className="mx-auto grid max-w-7xl px-5 sm:px-8 lg:grid-cols-2 lg:gap-12">
+      <div className="container-page grid lg:grid-cols-2 lg:gap-12">
         {/* sticky stage: top half on phones, right column on desktop */}
-        <div className="sticky top-[52px] z-10 -mx-5 h-[46vh] border-b border-ink-700/60 bg-ink-950/85 backdrop-blur-sm sm:mx-0 lg:top-0 lg:col-start-2 lg:row-start-1 lg:h-dvh lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
+        <div className="sticky top-14 z-10 -mx-5 h-[46vh] border-b border-ink-700 bg-ink-950/85 backdrop-blur-sm sm:mx-0 lg:top-0 lg:col-start-2 lg:row-start-1 lg:h-dvh lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
           <div className="flex h-full flex-col lg:py-16">
             <div className="relative min-h-0 flex-1" data-ripple-attract>
               <Hopper
@@ -154,7 +156,7 @@ export function Story({ main, esc }: { main: Rec; esc: Rec }) {
                 label={`Hopper at step ${view.i + 1} of 6, ${STEPS[view.i]}`}
               />
             </div>
-            <div className="px-5 pb-3 sm:px-0">
+            <div className="px-5 pb-3 sm:px-0 lg:pb-0">
               <LoadCell rec={d.rec} t={view.t} />
               <LoopDiagram active={view.i} />
             </div>
@@ -164,17 +166,20 @@ export function Story({ main, esc }: { main: Rec; esc: Rec }) {
           {STEPS.map((s, i) => {
             const c = copy(i, main, esc);
             const live = i === view.i;
+            const Icon = ICONS[i];
             return (
               <li key={s} className="flex min-h-[90dvh] flex-col justify-center pt-[46vh] pb-10 lg:min-h-dvh lg:py-16" aria-current={live ? 'step' : undefined}>
-                <div className={`border-t pt-5 transition-colors duration-300 ${live ? 'border-ink-300' : 'border-ink-700/60'}`}>
-                  <MicroLabel n={`0${i + 1}`}>{s}</MicroLabel>
-                  <h3 className="mt-4 text-[clamp(1.6rem,3vw,2.4rem)] leading-tight font-semibold tracking-[-0.02em]">{c.title}</h3>
+                <div className={`border-t pt-5 transition-colors duration-300 ${live ? 'border-ink-100' : 'border-ink-700'}`}>
+                  <MicroLabel n={`0${i + 1}`} icon={<Icon {...ic(16)} className={live ? 'text-amber-400' : 'text-ink-500'} />}>
+                    {s}
+                  </MicroLabel>
+                  <h3 className="mt-4 text-[clamp(1.6rem,3vw,2.25rem)] leading-tight font-semibold tracking-[-0.03em] text-balance">{c.title}</h3>
                   <p className="mt-3 max-w-md text-base leading-relaxed text-pretty text-ink-300">{c.body}</p>
-                  <dl className="mt-6 grid max-w-md grid-cols-3 gap-3 font-mono text-[11px]">
+                  <dl className="mt-6 grid max-w-md grid-cols-3 gap-3 font-mono text-2xs">
                     {(live ? readout(i, d, main) : readout(i, frame(i, STILL[i], main, esc), main)).map(([k, v]) => (
                       <div key={k} className="border-l border-ink-700 pl-2.5">
-                        <dt className="text-[#878e9c]">{k}</dt>
-                        <dd className="num mt-0.5 text-ink-100">{v}</dd>
+                        <dt className="text-ink-500">{k}</dt>
+                        <dd className="num mt-1 text-sm text-ink-100">{v}</dd>
                       </div>
                     ))}
                   </dl>
@@ -202,14 +207,14 @@ function LoadCell({ rec, t }: { rec: Rec; t: number }) {
   const x = (Math.min(t, end) / end) * W;
   return (
     <div className="mb-2">
-      <div className="flex justify-between font-mono text-[10px] text-[#878e9c]">
+      <div className="flex justify-between font-mono text-2xs text-ink-500">
         <span>load cell · discharge flow</span>
         <span className="num text-ink-300">{(flowMeasAt(rec, t) * 100).toFixed(0)}%</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 h-10 w-full" preserveAspectRatio="none" aria-hidden>
-        <line x1="0" x2={W} y1={H - 4 - 0.6 * (H - 10)} y2={H - 4 - 0.6 * (H - 10)} stroke="#2a2f3a" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
-        <polyline points={pts} fill="none" stroke="#5b6270" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        <line x1={x} x2={x} y1="0" y2={H} stroke="#ffb547" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        <line x1="0" x2={W} y1={H - 4 - 0.6 * (H - 10)} y2={H - 4 - 0.6 * (H - 10)} className="stroke-ink-500" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+        <polyline points={pts} fill="none" className="stroke-ink-300" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+        <line x1={x} x2={x} y1="0" y2={H} className="stroke-amber-400" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       </svg>
     </div>
   );
@@ -223,22 +228,22 @@ export function LoopDiagram({ active }: { active: number }) {
     <svg viewBox="0 0 560 74" className="w-full" role="img" aria-label={`Control loop, current step ${STEPS[active]}. ADAPT loops back to LOCALIZE.`}>
       <defs>
         <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 0L6 3L0 6z" fill="#5b6270" />
+          <path d="M0 0L6 3L0 6z" className="fill-ink-500" />
         </marker>
       </defs>
       {STEPS.slice(0, -1).map((_, i) => (
-        <line key={i} x1={xs[i] + 78} x2={xs[i + 1] - 2} y1="18" y2="18" stroke="#5b6270" markerEnd="url(#ah)" />
+        <line key={i} x1={xs[i] + 78} x2={xs[i + 1] - 2} y1="18" y2="18" className="stroke-ink-500" markerEnd="url(#ah)" />
       ))}
-      <path d={`M${xs[5] + 39} 31 V56 H${xs[2] + 39} V34`} fill="none" stroke={active === 5 ? '#e7e9ee' : '#5b6270'} strokeDasharray="3 3" markerEnd="url(#ah)" />
-      <text x={(xs[3] + xs[4]) / 2 + 39} y="69" textAnchor="middle" fill="#878e9c" fontSize="9" fontFamily="JetBrains Mono, monospace">
+      <path d={`M${xs[5] + 39} 31 V56 H${xs[2] + 39} V34`} fill="none" className={active === 5 ? 'stroke-ink-100' : 'stroke-ink-500'} strokeDasharray="3 3" markerEnd="url(#ah)" />
+      <text x={(xs[3] + xs[4]) / 2 + 39} y="69" textAnchor="middle" className="fill-ink-500 font-mono" fontSize="9">
         not cleared
       </text>
       {STEPS.map((s, i) => {
         const on = i === active;
         return (
           <g key={s}>
-            <rect x={xs[i]} y="6" width="78" height="24" rx="12" fill={on ? '#e7e9ee' : '#0a0b0d'} stroke={on ? '#e7e9ee' : '#2a2f3a'} style={{ transition: 'fill .25s, stroke .25s' }} />
-            <text x={xs[i] + 39} y="21.5" textAnchor="middle" fontSize="9.5" fontFamily="JetBrains Mono, monospace" letterSpacing="0.6" fill={on ? '#0a0b0d' : '#a3a9b5'}>
+            <rect x={xs[i]} y="6" width="78" height="24" rx="12" className={on ? 'fill-ink-100 stroke-ink-100' : 'fill-ink-900 stroke-ink-700'} style={{ transition: 'fill .25s, stroke .25s' }} />
+            <text x={xs[i] + 39} y="21.5" textAnchor="middle" fontSize="9.5" letterSpacing="0.6" className={`font-mono ${on ? 'fill-ink-950' : 'fill-ink-300'}`}>
               {s}
             </text>
           </g>

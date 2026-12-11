@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { cssVar, useTheme } from '../theme';
 import { localize } from './tdoa';
 
 // Full-page "sensor field": a faint dot grid where every dot is a vibration sensor.
@@ -20,6 +21,7 @@ uniform vec4 uWaves[${WAVES}];
 uniform vec4 uPulse;
 uniform vec3 uSens[${SENS}];
 uniform vec3 uCross;
+uniform vec3 uDot; uniform vec3 uDotHi; uniform vec3 uAmber; uniform vec3 uTeal; uniform float uBaseA;
 out vec4 o;
 void main(){
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uDpr;
@@ -49,19 +51,18 @@ void main(){
   amb = max(amb, sens * exp(-max(0.0, uTime - uPulse.z - 2.6) * 1.2));
   float rad = 1.05 + 1.3 * min(e, 1.0) + 1.6 * amb;
   float dotA = smoothstep(rad + 0.7, rad - 0.5, dc);
-  vec3 base = vec3(0.24, 0.26, 0.31);
-  vec3 col = mix(base, vec3(0.64, 0.66, 0.71), min(e, 1.0));
-  col = mix(col, vec3(1.0, 0.71, 0.28), min(amb, 1.0));
-  float a = dotA * (0.42 + 0.45 * min(e, 1.0) + 0.5 * amb);
+  vec3 col = mix(uDot, uDotHi, min(e, 1.0));
+  col = mix(col, uAmber, min(amb, 1.0));
+  float a = dotA * min(1.0, uBaseA + 0.45 * min(e, 1.0) + 0.6 * amb);
   // sensor ring
-  if (sens > 0.0) { float ring = smoothstep(1.2, 0.0, abs(dc - 6.0)); col = mix(col, vec3(1.0,0.71,0.28), ring); a = max(a, ring * 0.6 * sens); }
+  if (sens > 0.0) { float ring = smoothstep(1.2, 0.0, abs(dc - 6.0)); col = mix(col, uAmber, ring); a = max(a, ring * 0.6 * sens); }
   // TDOA crosshair
   if (uCross.z > 0.0) {
     vec2 q = p - uCross.xy; float dq = length(q);
     float ring = smoothstep(1.1, 0.2, abs(dq - 9.0));
     float arms = (step(abs(q.x), 0.6) + step(abs(q.y), 0.6)) * step(13.0, dq) * step(dq, 22.0);
     float x = max(ring, arms) * uCross.z;
-    col = mix(col, vec3(0.18, 0.9, 0.79), x); a = max(a, x);
+    col = mix(col, uTeal, x); a = max(a, x);
   }
   o = vec4(col * a, a);
 }`;
@@ -69,11 +70,21 @@ void main(){
 const vert = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
+// '#rrggbb' token -> [r,g,b] in 0..1; tokens are always 6-digit hex
+const rgb = (hex: string) => {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+};
+
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function SensorFieldBackground() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const theme = useTheme();
   useEffect(() => {
+    // re-run on theme change: colours are baked into uniforms and the field only repaints on input
+    const dark = theme === 'dark';
+    const pal = { uDot: rgb(cssVar('--ink-500')), uDotHi: rgb(cssVar(dark ? '--ink-300' : '--ink-100')), uAmber: rgb(cssVar(dark ? '--amber-400' : '--amber-500')), uTeal: rgb(cssVar('--teal-400')) };
     const cv = ref.current!;
     const gl = cv.getContext('webgl2', { premultipliedAlpha: true, antialias: false });
     if (!gl) return; // no WebGL2: the plain page background stays
@@ -85,7 +96,7 @@ export function SensorFieldBackground() {
       return s;
     };
     let prog: WebGLProgram, buf: WebGLBuffer;
-    let uRes: WebGLUniformLocation | null, uDpr: typeof uRes, uTime: typeof uRes, uWaves: typeof uRes, uPulse: typeof uRes, uSens: typeof uRes, uCross: typeof uRes;
+    let uRes: WebGLUniformLocation | null, uDpr: typeof uRes, uTime: typeof uRes, uWaves: typeof uRes, uPulse: typeof uRes, uSens: typeof uRes, uCross: typeof uRes, uBaseA: typeof uRes;
     // (re)build GPU state; also runs after a lost context is restored
     const init = () => {
       prog = gl.createProgram()!;
@@ -100,7 +111,9 @@ export function SensorFieldBackground() {
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       const U = (n: string) => gl.getUniformLocation(prog, n);
-      [uRes, uDpr, uTime, uWaves, uPulse, uSens, uCross] = ['uRes', 'uDpr', 'uTime', 'uWaves', 'uPulse', 'uSens', 'uCross'].map(U);
+      [uRes, uDpr, uTime, uWaves, uPulse, uSens, uCross, uBaseA] = ['uRes', 'uDpr', 'uTime', 'uWaves', 'uPulse', 'uSens', 'uCross', 'uBaseA'].map(U);
+      for (const [k, v] of Object.entries(pal)) gl.uniform3fv(U(k), v);
+      gl.uniform1f(uBaseA, dark ? 0.24 : 0.3);
     };
     init();
     // a lost context can paint as an opaque white sheet: hide it until restored
@@ -215,6 +228,6 @@ export function SensorFieldBackground() {
       gl.deleteProgram(prog);
       gl.deleteBuffer(buf);
     };
-  }, []);
+  }, [theme]);
   return <canvas ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 h-full w-full" style={{ zIndex: 0 }} />;
 }

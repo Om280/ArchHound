@@ -68,6 +68,13 @@ export function useReducedMotion() {
   return r;
 }
 
+/** flips to true once web fonts load, so canvas text redraws in the real mono face */
+export function useFontsReady() {
+  const [r, setR] = useState(false);
+  useEffect(() => void document.fonts.ready.then(() => setR(true)), []);
+  return r;
+}
+
 export function useMedia(q: string) {
   const [r, setR] = useState(() => matchMedia(q).matches);
   useEffect(() => {

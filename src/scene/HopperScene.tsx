@@ -2,27 +2,26 @@ import { Grid, OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import { useEffect, useMemo, useRef } from 'react';
-import { DataTexture, Group, LinearFilter, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, RedFormat, RepeatWrapping, Spherical, Vector3 } from 'three';
+import { Color, DataTexture, Group, LinearFilter, Mesh, MeshBasicMaterial, PerspectiveCamera, RedFormat, RepeatWrapping, Spherical, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { fromXYZ, GRID_S, GRID_T, toXYZ } from '../sim/geometry';
+import { usePalette, type Palette } from './palette';
+import { Accelerometers, AirCannons, Dust, orient, ShadowOnce, StudioEnv, Vessel, wallNormal } from './Plant';
 import type { HopperGeom, WallPoint } from '../sim/types';
 import { clock } from './clock';
 import { Particles } from './Particles';
 import { distanceTexture, lastAt, stateAt, stepAt, VIS_SPEED, WAVE_MAX_AGE, type RunView } from './runData';
 import { makeWallMaterial, MAX_FIRES, wallGeometry } from './wallMaterial';
 
-const RED = new Vector3(1, 0.36, 0.36);
-const OK = new Vector3(0.49, 0.86, 0.44);
-const DIM = new Vector3(0.45, 0.2, 0.2);
+// dark theme keeps the original HDR marker colours (they feed the bloom); light theme takes CSS tokens
+const DARK = { red: new Color(1, 0.36, 0.36), ok: new Color(0.49, 0.86, 0.44), dim: new Color(0.45, 0.2, 0.2), amber: new Color(1, 0.71, 0.28), teal: new Color(0.18, 0.9, 0.79) };
+// schematic hardware (idealised mode): gunmetal greys that read on both the light and dark backdrop
+const DARK_LAMP = new Color(1.6, 1.1, 0.45);
+const DARK_FLASH = new Color(4, 2.6, 0.9);
+const DARK_DEAD = new Color(1.4, 0.3, 0.3);
+const METAL = { body: '#2a2f3a', barrel: '#3a4150', nozzle: '#5b6270' };
 
-/** outward wall normal at a wall point */
-function wallNormal(h: HopperGeom, p: WallPoint) {
-  const dr = p.s <= h.H ? 0 : (h.R - h.r0) / h.Hc; // dr/dy on the cone
-  return new Vector3(Math.cos(p.theta), -dr, Math.sin(p.theta)).normalize();
-}
-const orient = (n: Vector3) => new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), n);
-
-function Wall({ rv, onPick }: { rv: RunView; onPick?: (p: WallPoint, add: boolean) => void }) {
+function Wall({ rv, onPick, pal, real }: { rv: RunView; onPick?: (p: WallPoint, add: boolean) => void; pal: Palette; real: boolean }) {
   const h = rv.cfg.hopper;
   const geo = useMemo(() => wallGeometry(h), [h]);
   const heat = useMemo(() => {
@@ -34,6 +33,18 @@ function Wall({ rv, onPick }: { rv: RunView; onPick?: (p: WallPoint, add: boolea
   }, []);
   const mat = useMemo(() => makeWallMaterial(h, distanceTexture(rv.cfg), heat, rv.cfg.cannons.length), [h, rv.cfg, heat]);
   useEffect(() => () => (geo.dispose(), mat.dispose()), [geo, mat]);
+  const cols = useMemo(
+    () => (pal.light ? { red: pal.red, ok: pal.ok, dim: pal.ink500, amber: pal.amber, teal: pal.teal } : DARK),
+    [pal],
+  );
+  useEffect(() => {
+    const u = mat.uniforms;
+    u.uLight.value = pal.light ? 1 : 0;
+    u.uBase.value = real ? 0 : 1; // realistic: the steel shell is the wall, this mesh only carries the overlay
+    u.uLine.value.set(pal.ink300.r, pal.ink300.g, pal.ink300.b);
+    u.uAmber.value.set(cols.amber.r, cols.amber.g, cols.amber.b);
+    u.uTeal.value.set(cols.teal.r, cols.teal.g, cols.teal.b);
+  }, [mat, pal, real, cols]);
   const shown = useRef(-2);
 
   useFrame(() => {
@@ -83,7 +94,8 @@ function Wall({ rv, onPick }: { rv: RunView; onPick?: (p: WallPoint, add: boolea
     bl.forEach((b, i) => {
       u.uTrue.value[i].set(b.at.theta, b.at.s);
       const st = tr.arch[i]?.[k] ?? -1;
-      u.uTrueCol.value[i].copy(st >= 1 ? RED : st === 0 ? OK : DIM);
+      const c = st >= 1 ? cols.red : st === 0 ? cols.ok : cols.dim;
+      u.uTrueCol.value[i].set(c.r, c.g, c.b);
     });
   });
 
@@ -109,7 +121,7 @@ function Wall({ rv, onPick }: { rv: RunView; onPick?: (p: WallPoint, add: boolea
   );
 }
 
-function Cannons({ rv }: { rv: RunView }) {
+function Cannons({ rv, pal }: { rv: RunView; pal: Palette }) {
   const h = rv.cfg.hopper;
   const units = useMemo(
     () =>
@@ -154,24 +166,24 @@ function Cannons({ rv }: { rv: RunView }) {
             {/* local +z points outward; barrel points into the wall */}
             <mesh position={[0, 0, 0.12]}>
               <boxGeometry args={[0.34, 0.34, 0.16]} />
-              <meshStandardMaterial color="#2a2f3a" metalness={0.6} roughness={0.35} />
+              <meshStandardMaterial color={METAL.body} metalness={0.6} roughness={0.35} />
             </mesh>
             <mesh position={[0, 0, 0.34]} rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.16, 0.16, 0.36, 20]} />
-              <meshStandardMaterial color="#3a4150" metalness={0.7} roughness={0.3} />
+              <meshStandardMaterial color={METAL.barrel} metalness={0.7} roughness={0.3} />
             </mesh>
             <mesh position={[0, 0, -0.06]} rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.07, 0.09, 0.22, 16]} />
-              <meshStandardMaterial color="#5b6270" metalness={0.8} roughness={0.25} />
+              <meshStandardMaterial color={METAL.nozzle} metalness={0.8} roughness={0.25} />
             </mesh>
             <mesh position={[0, 0.18, 0.2]}>
               <boxGeometry args={[0.06, 0.02, 0.06]} />
-              <meshBasicMaterial color={[1.6, 1.1, 0.45]} toneMapped={false} />
+              <meshBasicMaterial color={pal.light ? pal.amber : DARK_LAMP} toneMapped={false} />
             </mesh>
           </group>
           <mesh ref={(m) => void (flashes.current[k] = m)} position={u.p.clone().addScaledVector(u.n, -0.08)} scale={0}>
             <sphereGeometry args={[1, 20, 14]} />
-            <meshBasicMaterial color={[4, 2.6, 0.9]} toneMapped={false} transparent depthWrite={false} />
+            <meshBasicMaterial color={pal.light ? pal.amber : DARK_FLASH} toneMapped={false} transparent depthWrite={false} />
           </mesh>
         </group>
       ))}
@@ -179,7 +191,7 @@ function Cannons({ rv }: { rv: RunView }) {
   );
 }
 
-function Sensors({ rv }: { rv: RunView }) {
+function Sensors({ rv, pal }: { rv: RunView; pal: Palette }) {
   const h = rv.cfg.hopper;
   const units = useMemo(
     () =>
@@ -214,7 +226,7 @@ function Sensors({ rv }: { rv: RunView }) {
         <group key={m} position={u.p} quaternion={u.q}>
           <mesh rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.13, 0.13, 0.06, 24]} />
-            <meshStandardMaterial color={u.alive ? '#3a4150' : '#1c2028'} metalness={0.5} roughness={0.4} />
+            <meshStandardMaterial color={u.alive ? METAL.barrel : METAL.body} metalness={0.5} roughness={0.4} />
           </mesh>
           <mesh position={[0, 0, 0.035]}>
             <circleGeometry args={[0.05, 16]} />
@@ -224,7 +236,7 @@ function Sensors({ rv }: { rv: RunView }) {
             [1, -1].map((d) => (
               <mesh key={d} position={[0, 0, 0.045]} rotation={[0, 0, (d * Math.PI) / 4]}>
                 <planeGeometry args={[0.34, 0.035]} />
-                <meshBasicMaterial color={[1.4, 0.3, 0.3]} toneMapped={false} />
+                <meshBasicMaterial color={pal.light ? pal.red : DARK_DEAD} toneMapped={false} />
               </mesh>
             ))}
         </group>
@@ -233,7 +245,8 @@ function Sensors({ rv }: { rv: RunView }) {
   );
 }
 
-function Structure({ h }: { h: HopperGeom }) {
+function Structure({ h, pal }: { h: HopperGeom; pal: Palette }) {
+  const hoop = pal.light ? pal.ink500 : METAL.nozzle;
   const top = h.Hc + h.H;
   return (
     <group>
@@ -245,7 +258,7 @@ function Structure({ h }: { h: HopperGeom }) {
       ].map(([y, r], i) => (
         <mesh key={i} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[r, 0.025, 8, 96]} />
-          <meshStandardMaterial color="#5b6270" metalness={0.8} roughness={0.3} />
+          <meshStandardMaterial color={hoop} metalness={0.8} roughness={0.3} />
         </mesh>
       ))}
       {/* legs */}
@@ -255,14 +268,14 @@ function Structure({ h }: { h: HopperGeom }) {
         return (
           <mesh key={i} position={[Math.cos(a) * (h.R + 0.05), h.Hc - len / 2, Math.sin(a) * (h.R + 0.05)]}>
             <boxGeometry args={[0.08, len, 0.08]} />
-            <meshStandardMaterial color="#2a2f3a" metalness={0.6} roughness={0.5} />
+            <meshStandardMaterial color={pal.light ? pal.ink300 : METAL.body} metalness={0.6} roughness={0.5} />
           </mesh>
         );
       })}
       {/* load-cell platform under the outlet */}
       <mesh position={[0, -2.5, 0]}>
         <cylinderGeometry args={[0.9, 0.95, 0.12, 48]} />
-        <meshStandardMaterial color="#1c2028" metalness={0.4} roughness={0.6} />
+        <meshStandardMaterial color={pal.light ? pal.ink500 : pal.ink800} metalness={0.4} roughness={0.6} />
       </mesh>
     </group>
   );
@@ -333,48 +346,84 @@ export interface HopperSceneProps {
   onPick?: (p: WallPoint, add: boolean) => void;
 }
 
+function ClearColor({ color }: { color: string }) {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => gl.setClearColor(color), [gl, color]);
+  return null;
+}
+
 export default function HopperScene({ rv, panes, reduced, onPick }: HopperSceneProps) {
   const h = rv.cfg.hopper;
-  const count = panes > 2 ? 1800 : 3000;
+  const pal = usePalette();
+  const real = !!rv.cfg.realism;
+  const many = panes > 2;
+  const shadows = real && !many;
+  const count = many ? 1800 : 3000;
   // on touch screens the view must not swallow page scrolling: no orbiting, taps still place blockages
   const coarse = useMemo(() => matchMedia('(pointer: coarse)').matches, []);
   return (
     <Canvas
-      dpr={[1, panes > 2 ? 1.5 : 2]}
+      dpr={[1, many ? 1.5 : 2]}
+      shadows
       gl={{ antialias: false, powerPreference: 'high-performance' }}
       camera={{ position: [14, 8, 14], fov: 34, near: 0.1, far: 100 }}
-      onCreated={({ scene, gl }) => {
-        gl.setClearColor('#0a0b0d');
-        scene.background = null;
-      }}
+      onCreated={({ scene }) => void (scene.background = null)}
     >
-      <ambientLight intensity={0.35} />
-      <directionalLight position={[6, 12, 4]} intensity={1.6} />
-      <directionalLight position={[-8, 4, -6]} intensity={0.5} color="#9fb4ff" />
-      <pointLight position={[0, -1.5, 0]} intensity={4} distance={6} color="#ffb547" />
-      <Structure h={h} />
-      <Particles rv={rv} count={count} />
-      <Cannons rv={rv} />
-      <Sensors rv={rv} />
-      <Wall rv={rv} onPick={onPick} />
-      <Grid
-        position={[0, -2.56, 0]}
-        infiniteGrid
-        cellSize={0.5}
-        sectionSize={2.5}
-        cellColor="#1c2028"
-        sectionColor="#2a2f3a"
-        fadeDistance={34}
-        fadeStrength={2}
-        cellThickness={0.6}
-        sectionThickness={1}
-      />
+      <ClearColor color={pal.bg} />
+      {real ? (
+        <>
+          <StudioEnv pal={pal} />
+          <hemisphereLight args={[pal.light ? '#ffffff' : '#c9d4e6', pal.light ? '#b8b2a6' : '#1a1c20', pal.light ? 0.9 : 0.45]} />
+          <directionalLight
+            position={[7, 14, 6]}
+            intensity={pal.light ? 2.2 : 1.8}
+            castShadow={shadows}
+            shadow-mapSize={[512, 512]}
+            shadow-bias={-0.0005}
+            shadow-camera-left={-7}
+            shadow-camera-right={7}
+            shadow-camera-top={9}
+            shadow-camera-bottom={-5}
+          />
+          <directionalLight position={[-8, 4, -6]} intensity={0.5} />
+          {shadows && <ShadowOnce dep={rv} />}
+          <Vessel h={h} shadows={shadows} pal={pal} />
+          <AirCannons rv={rv} pal={pal} shadows={shadows} />
+          <Accelerometers rv={rv} pal={pal} />
+          <Dust rv={rv} pal={pal} />
+        </>
+      ) : (
+        <>
+          <ambientLight intensity={pal.light ? 0.9 : 0.35} />
+          <directionalLight position={[6, 12, 4]} intensity={pal.light ? 2 : 1.6} />
+          <directionalLight position={[-8, 4, -6]} intensity={0.5} color="#9fb4ff" />
+          {!pal.light && <pointLight position={[0, -1.5, 0]} intensity={4} distance={6} color="#ffb547" />}
+          <Structure h={h} pal={pal} />
+          <Cannons rv={rv} pal={pal} />
+          <Sensors rv={rv} pal={pal} />
+          <Grid
+            position={[0, -2.56, 0]}
+            infiniteGrid
+            cellSize={0.5}
+            sectionSize={2.5}
+            cellColor={pal.light ? pal.ink700 : pal.ink800}
+            sectionColor={pal.light ? pal.ink500 : pal.ink700}
+            fadeDistance={34}
+            fadeStrength={2}
+            cellThickness={0.6}
+            sectionThickness={1}
+          />
+        </>
+      )}
+      <Particles rv={rv} count={count} pal={pal} real={real} />
+      <Wall rv={rv} onPick={onPick} pal={pal} real={real} />
       <OrbitControls makeDefault enabled={!coarse} enableDamping dampingFactor={0.08} minDistance={6} maxDistance={34} maxPolarAngle={1.72} target={[0, 2.6, 0]} enablePan={false} />
       <CameraRig rv={rv} reduced={reduced} />
       {coarse && <AllowScroll />}
-      <EffectComposer multisampling={panes > 2 ? 0 : 4}>
-        <Bloom mipmapBlur intensity={0.9} luminanceThreshold={0.9} luminanceSmoothing={0.2} />
-        <Vignette offset={0.3} darkness={0.55} />
+      {/* the composer also provides the anti-aliasing (antialias is off), so it stays in light mode; bloom does not (it washes out on light) */}
+      <EffectComposer multisampling={many ? 0 : 4}>
+        {!pal.light ? <Bloom mipmapBlur intensity={real ? 0.45 : 0.9} luminanceThreshold={0.9} luminanceSmoothing={0.2} /> : null}
+        <Vignette offset={0.3} darkness={pal.light ? 0.18 : 0.55} />
       </EffectComposer>
     </Canvas>
   );

@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onFrame, seek, useClock } from '../../scene/clock';
@@ -119,44 +120,55 @@ export function DemoOverlay({ rv, onExit }: { rv?: RunView; onExit: () => void }
   }, [onExit]);
   const c = cards[i];
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-40 flex justify-center px-4 lg:inset-x-auto lg:bottom-auto lg:right-4 lg:top-[124px] lg:w-[300px] lg:px-0 xl:w-[340px]">
-      <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-ink-700 bg-ink-900/90 p-4 shadow-2xl backdrop-blur-xl" role="dialog" aria-label="Guided demo" aria-live="polite">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <span className="num text-[10px] uppercase tracking-wider text-amber-400">Guided demo · seed {rv?.cfg.seed ?? 1}</span>
-          <div className="ml-auto flex gap-1" aria-hidden>
-            {cards.map((_, j) => (
-              <span key={j} className={`h-1 w-5 rounded-full transition-colors duration-300 ${j <= i ? 'bg-amber-400' : 'bg-ink-700'}`} />
-            ))}
-          </div>
-          <button onClick={onExit} className="num rounded-md border border-ink-700 px-2 py-0.5 text-[10px] text-ink-300 transition-transform duration-150 active:scale-[0.97]">
-            Skip · Esc
-          </button>
+    <div
+      className="surface fixed inset-x-4 bottom-32 z-40 grid gap-3 p-4 shadow-pop lg:static lg:inset-auto"
+      role="dialog"
+      aria-label="Guided demo"
+      aria-live="polite"
+    >
+      <div className="flex items-center gap-3">
+        <span className="num text-2xs uppercase tracking-[0.08em] text-amber-400">Guided demo · seed {rv?.cfg.seed ?? 1}</span>
+        <div className="ml-auto flex gap-1" aria-hidden>
+          {cards.map((_, j) => (
+            <span key={j} className={`h-1 w-4 rounded-full transition-colors duration-300 ${j <= i ? 'bg-amber-400' : 'bg-ink-700'}`} />
+          ))}
         </div>
-        <AnimatePresence mode="wait" initial={false}>
-          {c ? (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 6, filter: 'blur(2px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, transition: { duration: 0.12 } }}
-              transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
-            >
-              <h3 className="mb-1 text-base font-medium tracking-tight">
-                <span className="num mr-2 text-xs text-ink-500">
-                  {i + 1}/{cards.length}
-                </span>
-                {c.step}
-              </h3>
-              <p className="text-sm leading-relaxed text-ink-300">{c.text}</p>
-            </motion.div>
-          ) : (
-            <motion.p key="wait" className="text-sm text-ink-300" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              {rv ? 'Running from t = 0 at half speed…' : 'Simulating the clean scenario…'}
-            </motion.p>
-          )}
-        </AnimatePresence>
-        <p className="num mt-2 text-[10px] text-ink-500">Reduced-order model. Every number on these cards comes from this run.</p>
+        <button
+          onClick={onExit}
+          aria-label="Skip the guided demo (Esc)"
+          title="Skip (Esc)"
+          className="grid size-8 shrink-0 place-items-center rounded-sm text-ink-300 transition-[transform,background-color,color] duration-150 hover:bg-ink-800 hover:text-ink-100 active:scale-[0.97]"
+        >
+          <X size={16} strokeWidth={1.75} aria-hidden />
+        </button>
       </div>
+      <AnimatePresence mode="wait" initial={false}>
+        {c ? (
+          <motion.div
+            key={i}
+            className="grid gap-1"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+          >
+            <h3 className="flex items-baseline gap-2 text-base font-medium tracking-tight">
+              <span className="num text-xs text-ink-500">
+                {i + 1}/{cards.length}
+              </span>
+              {c.step}
+            </h3>
+            <p className="text-sm leading-relaxed text-pretty text-ink-300">{c.text}</p>
+          </motion.div>
+        ) : (
+          <motion.p key="wait" className="text-sm text-ink-300" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            {rv ? 'Running from t = 0 at half speed…' : 'Simulating the clean scenario…'}
+          </motion.p>
+        )}
+      </AnimatePresence>
+      <p className="num text-2xs text-pretty text-ink-500">
+        Reduced-order model{rv?.cfg.realism ? ', realistic mode' : ''}. Every number on these cards comes from this run.
+      </p>
     </div>
   );
 }
