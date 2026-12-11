@@ -9,7 +9,7 @@ An interactive, seeded simulator of ArchHound, a closed-loop controller that cle
 |---|---|
 | ![Simulator](docs/simulator.jpg) | ![Realistic simulator](docs/simulator-realistic.jpg) |
 
-> **Live demo:** _add your deployment URL here_ (e.g. `https://<you>.github.io/archhound/`)
+> **Live demo:** [om280.github.io/ArchHound/](https://om280.github.io/ArchHound/)
 > **Reduced-order model.** This is not DEM or FEM. Wall waves, arches and discharge are modelled with simple physical laws so that thousands of seeded trials run in seconds in the browser. See [What is modelled](#what-is-modelled).
 
 ---
@@ -166,7 +166,7 @@ npm test           # unit tests for the simulation core
 npm run build      # static build in dist/
 ```
 
-The build is fully static (`base: './'`, hash routing), so `dist/` can be dropped on Vercel, Netlify or GitHub Pages as is. After deploying, change `og:image` in `index.html` to the absolute URL of `og.png`; most link-preview crawlers ignore relative image paths.
+The build is fully static (`base: './'`, hash routing), so `dist/` works on any static host. Every push to `main` runs the tests, builds and deploys to GitHub Pages through `.github/workflows/deploy.yml`; pull requests get the tests and build only. If you host it elsewhere, change `og:image` and `og:url` in `index.html` to the new address, since link-preview crawlers ignore relative image paths.
 
 Scenario links are shareable: `#/sim?preset=failure&seed=42`, add `&real=1` for Realistic mode. The site opens in light mode; the toggle in the top bar switches to dark.
 
