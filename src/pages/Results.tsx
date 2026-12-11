@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MotionConfig, motion } from 'motion/react';
-import { AlertTriangle, ArrowRight, Loader2, Play, RefreshCw } from 'lucide-react';
+import { ArrowRight, Loader2, Play } from 'lucide-react';
 import { useApp } from '../store';
 import { PRESETS, presetById } from '../sim/presets';
 import { CONTROLLERS } from '../sim/controllers';
 import { navigate } from '../router';
-import { runBatch, type BatchResult } from '../worker/client';
+import { runBatch } from '../worker/client';
 import { loadBatch, saveBatch } from '../lib/batchStore';
 import { caption, fmt, modeLabel, pct } from '../lib/format';
-import { failureVerdict, summaryModel } from '../lib/summary';
+import { summaryModel } from '../lib/summary';
 import { useRunner } from '../lib/useRunner';
 import { TtcDistribution } from '../components/charts/TtcDistribution';
 import { ErrorLine, Legend, Marker, ModeTag, Panel, Progress, btn, btnPrimary, icon, micro } from '../components/charts/ui';
@@ -42,8 +42,6 @@ const METHOD = [
 export default function Results() {
   const { latestBatch, setBatch, seed, config } = useApp();
   const main = useRunner();
-  const fail = useRunner();
-  const [failBatch, setFailBatch] = useState<BatchResult | null>(null);
   const [presetId, setPresetId] = useState('clean');
 
   useEffect(() => {
@@ -57,7 +55,6 @@ export default function Results() {
   const known = PRESETS.some((p) => p.id === presetId);
   const a = batch?.summary.find((s) => s.controller === 'archhound');
   const model = useMemo(() => (batch ? summaryModel(batch, known ? presetById(presetId).name : 'Custom scenario') : null), [batch, known, presetId]);
-  // the failure batch follows the mode of the batch on screen, so the two are never mixed
   const mode = batch ? batchReal : !!config.realism;
 
   const runDefault = () =>
@@ -67,15 +64,6 @@ export default function Results() {
       setBatch(b);
       saveBatch('clean', b);
     });
-  const runFail = () =>
-    fail.run(async (p) => {
-      setFailBatch(await runBatch({ ...presetById('failure').make(seed), realism: mode }, ALL, 200, (d, t) => p(d / t)));
-    });
-
-  const fs = failBatch && ['archhound', 'fireAll', 'timer'].map((id) => failBatch.summary.find((s) => s.controller === id)!).filter(Boolean);
-  const failReal = !!failBatch?.config?.realism;
-  const th = 'border-b border-ink-700 bg-ink-850 px-3 py-2.5 font-medium';
-  const td = 'num border-b border-ink-700 px-3 py-2.5 text-right text-ink-100 group-last:border-b-0';
 
   return (
     <MotionConfig reducedMotion="user">
@@ -149,70 +137,6 @@ export default function Results() {
         )}
 
         <motion.div {...fade(4)}>
-          <section className="rounded-lg border border-amber-600/60 bg-ink-900 p-4 shadow-card md:p-6" aria-labelledby="limit">
-            <h2 id="limit" className="flex items-start gap-3 text-lg font-medium tracking-tight text-amber-400 text-balance">
-              <AlertTriangle {...icon} size={20} className="mt-0.5 shrink-0" />
-              Known limitation: sensor failure + heavy noise
-            </h2>
-            <p className="mt-3 max-w-[65ch] text-sm text-ink-300 text-pretty">
-              With two of six sensors dead and very high noise, the wall signals are too weak to confirm or locate the arch, so ArchHound falls back to the slower load-cell rule and has to guess which cannon to fire, while detect-then-fire-all needs no localization.
-            </p>
-            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-              <button className={btn} onClick={runFail} disabled={fail.running}>
-                {fail.running ? <Loader2 {...icon} size={14} className="animate-spin" /> : failBatch ? <RefreshCw {...icon} size={14} /> : <Play {...icon} size={14} />}
-                {fail.running ? 'Running' : failBatch ? 'Re-run failure batch' : 'Run this preset (200 trials)'}
-              </button>
-              <span className="num text-2xs text-ink-500">
-                seed {seed} · all five controllers · {modeLabel(mode)}
-              </span>
-            </div>
-            <Progress value={fail.progress} label={fail.progress === 0 ? 'preparing' : 'failure preset'} />
-            {fail.error && <ErrorLine>{fail.error}</ErrorLine>}
-            {fs && failBatch && (
-              <div className="mt-6 flex flex-col gap-4">
-                <div className="overflow-x-auto rounded-md border border-ink-700">
-                  <table className="w-full min-w-[520px] border-separate border-spacing-0 font-mono text-xs">
-                    <caption className="sr-only">Failure preset, {modeLabel(failReal)} mode</caption>
-                    <thead>
-                      <tr className="text-left text-ink-300">
-                        <th scope="col" className={`${th} text-left`}>
-                          Controller
-                        </th>
-                        <th scope="col" className={`${th} text-right`}>Median TTC s</th>
-                        <th scope="col" className={`${th} text-right`}>Mean TTC s</th>
-                        <th scope="col" className={`${th} text-right`}>Recovery %</th>
-                        <th scope="col" className={`${th} text-right`}>Op. air Nm³</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {fs.map((s) => (
-                        <tr key={s.controller} className="group">
-                          <th scope="row" className="whitespace-nowrap border-b border-ink-700 px-3 py-2.5 text-left font-medium text-ink-100 group-last:border-b-0">
-                            <span className="inline-flex items-center gap-2">
-                              <Marker id={s.controller} />
-                              {CONTROLLERS.find((c) => c.id === s.controller)?.short}
-                            </span>
-                          </th>
-                          <td className={td}>{fmt(s.ttcMedian, 2)}</td>
-                          <td className={td}>{fmt(s.ttcMean, 2)}</td>
-                          <td className={td}>{fmt(s.recoveryRate * 100, 1)}</td>
-                          <td className={td}>{fmt(s.airMean, 3)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="max-w-[65ch] text-sm text-ink-100 text-pretty">{failureVerdict(failBatch)}</p>
-                <p className="num flex flex-wrap items-center gap-3 text-2xs text-ink-500">
-                  <ModeTag realism={failReal} />
-                  {caption(failBatch.trials, failReal)}
-                </p>
-              </div>
-            )}
-          </section>
-        </motion.div>
-
-        <motion.div {...fade(5)}>
           <Panel title="Method">
             <ol className="grid gap-x-12 gap-y-4 text-sm text-ink-300 md:grid-cols-2">
               {METHOD.map((t, i) => (

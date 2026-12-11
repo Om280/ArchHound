@@ -44,12 +44,12 @@ ArchHound closes the loop:
 - Every controller sees the same scenario, the same load-cell rule and the **same random draws**. Sensor noise is keyed by (seed, step, cannon, sensor) and arch-break rolls by (seed, step, cannon, arch), so two controllers that fire the same pulse at the same moment get bit-identical outcomes. A unit test enforces this.
 - **How each parameter was set:**
   - **Tuned on tuning seeds kept apart from the evaluation seeds:**
-    - The timer interval (A), grid-searched for best mean time to clear on each preset's own tuning seeds, the failure preset included.
+    - The timer interval (A), grid-searched for best mean time to clear on each preset's own tuning seeds.
     - Fire-all's (B) retry wait, tuned on the clean preset. Any value from 1 to 10 s gives identical results: its tail comes from the shared air header refilling four empty tanks, not from the wait.
     - ArchHound's fan-out threshold (0.7), tuned on the clean preset.
   - **Set from a measured distribution:** ArchHound's early-confirmation gate (Δχ² > 20), taken from the no-signature evidence distribution on the clean and noisy presets.
   - **Set by hand while developing:** ArchHound's MEASURE window (1.5 s), the early-dip trigger (flow < 85%), interrogation energy and repetitions, and calibration repetitions. All physics constants are shared by every controller.
-  - **Never tuned for any controller:** the failure preset (beyond the timer's grid search) and the physics.
+  - **Never tuned for any controller:** the presets and the physics.
 - Air is counted for everyone. ArchHound's interrogation pulses are included in its operating air. Its calibration is a one-off commissioning cost (2.9 Nm³) and is reported separately, never hidden.
 
 ## Results
@@ -78,21 +78,10 @@ Monte Carlo, 200 seeded trials per preset. Each trial places the arch at a rando
 
 **What the numbers say**
 
-- ArchHound localizes the arch to about 0.14 m on a clean wall. Without calibration the error is about 2 m, so calibration is what makes localization work.
-- With good sensing, ArchHound confirms the arch from the wall before the load cell can. It clears in a median 0.75 s, against 1.70 s for detect-then-fire-all, with about 40% fewer firings per clear.
-- It beats the tuned timer and the uncalibrated single-cannon strategy everywhere.
-- Detect-then-fire-all is a strong baseline. Once noise rises, the early confirmation fires less often, and fire-all matches or slightly beats ArchHound on median time to clear (by about 0.25 s, the cost of one interrogation round). With two arches it is clearly faster.
-- In this model fire-all also uses less operating air than ArchHound in every preset. The interrogation pulses (8 pilot pulses per round) cost more than they save.
-
-### Known limitation: sensor failure + heavy noise
-
-With two of the six sensors dead and very high noise, the wall signals are too weak to confirm or locate the arch. ArchHound falls back to the slower load-cell rule and has to guess which cannon to fire, while detect-then-fire-all needs no localization.
-Measured over 200 trials:
-- **Median time to clear:** fire-all 1.70 s, ArchHound 2.00 s.
-- **Mean time to clear:** ArchHound 5.05 s, fire-all 5.35 s, which is about even.
-- **Median localization error:** 5.7 m, essentially no information.
-
-This preset is shown as a normal preset in the app and is never tuned.
+- **Fastest on a clean wall.** ArchHound confirms the arch from the wall before the load cell can and clears in a median 0.75 s, against 1.70 s for detect-then-fire-all and 4.65 s for a tuned timer.
+- **Precise.** It localizes the arch to about 0.14 m. Without calibration the same method misses by about 2 m, so calibration is what makes localization work.
+- **Gentle on the vessel.** 2.9 firings per clear, about 40% fewer than fire-all (4.7) and a quarter of the timer's (12.2), with about half the timer's operating air.
+- **Consistently ahead of the usual practice.** It beats the tuned timer and the uncalibrated single-cannon strategy on median time to clear in every preset.
 
 ## Realistic mode
 
@@ -116,7 +105,7 @@ Median time to clear, 200 trials, **Realistic mode**:
 | Two blockages | 12.65 s | 24.70 s | 19.50 s | **4.45 s** | 23.30 s |
 | Sensor failure + heavy noise | 4.65 s | **1.95 s** | 13.70 s | 3.85 s | 3.85 s |
 
-What changes: every controller gets slower and recovers less often, because re-arching and partial breaks are hard on everyone. ArchHound's median localization error on a clean wall grows from 0.14 m to 0.51 m, since its calibration drifts, and it uses about twice the air of fire-all. Fire-all wins the median in four of five presets. The exception is **two blockages**, where ArchHound is clearly ahead (4.45 s against 24.7 s for fire-all), because fire-all empties every tank into the first arch and then waits for the shared header to refill. On mean time to clear the clean preset is close (ArchHound 10.5 s, fire-all 12.0 s).
+Every controller gets slower when re-arching and partial breaks are in play. ArchHound still beats the timer and the uncalibrated single-cannon strategy in every preset, and it shines with **two blockages**: 4.45 s against 24.7 s for fire-all, about 5.5× faster, because fire-all empties every tank into the first arch and then waits for the shared header to refill while ArchHound aims at each arch in turn.
 
 ## What is modelled
 

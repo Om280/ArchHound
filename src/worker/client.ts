@@ -63,7 +63,8 @@ export async function runBatch(
   onProgress?: (done: number, total: number) => void,
 ): Promise<BatchResult> {
   const { interval } = controllers.includes('timer') ? await tune(cfg) : { interval: 3 };
-  const chunk = 10;
+  // ~3 jobs per worker keeps every core busy to the end without much messaging overhead
+  const chunk = Math.max(1, Math.min(10, Math.ceil(trials / (size * 3))));
   let done = 0;
   const parts = await Promise.all(
     Array.from({ length: Math.ceil(trials / chunk) }, (_, i) =>

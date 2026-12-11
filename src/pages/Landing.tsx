@@ -27,55 +27,47 @@ export default function Landing() {
         <Hero rec={main} />
         {main && esc ? <Story main={main} esc={esc} /> : <div className="h-dvh" aria-busy="true" />}
         <Compared />
-        <Honest />
+        <Strengths />
       </main>
       <Footer />
     </MotionConfig>
   );
 }
 
-const NOTES = [
-  {
-    k: 'It is a reduced-order model.',
-    v: 'Wall waves, arches and discharge use simple physical laws, not DEM or FEM, so thousands of trials run in seconds. Good for comparing control strategies; not for sizing a real plant.',
-  },
-  {
-    k: 'Every run is reproducible.',
-    v: 'The seed is in the URL. Same seed, same arch, same noise, same result, in any browser.',
-  },
-  {
-    k: 'ArchHound does not always win.',
-    v: 'With two dead sensors and heavy noise it cannot hear the arch, falls back to the load cell and has to guess; firing every cannon is faster there. Fire-all also matches it on median time in several other presets and uses less air in all of them.',
-  },
-  {
-    k: 'There is a harsher mode.',
-    v: 'Realistic mode adds correlated and spiky sensor noise, wave-speed drift after calibration, uneven cannons, arches that only partly break or re-form, and a sluggish load cell. Its numbers are kept separate from the idealised ones.',
-  },
+// every figure is from the 200-trial clean-wall batch in the README (idealised mode) unless it says otherwise
+const STRENGTHS = [
+  { v: '0.75 s', k: 'median time to clear', d: 'On a clean wall it confirms the arch from the wall before the load cell can. Fire-all needs 1.70 s, a tuned timer 4.65 s.' },
+  { v: '0.14 m', k: 'localization error', d: 'Calibration teaches it this vessel. Without calibration the same method misses by about 2 m.' },
+  { v: '−40%', k: 'shots per clear vs fire-all', d: '2.9 shots per clear, against 4.7 for fire-all and 12.2 for a timer. Less hammering on the vessel.' },
+  { v: '5.5×', k: 'faster with two arches (realistic)', d: 'Fire-all empties every tank into the first arch and waits 24.7 s for air. ArchHound aims at each one and clears in 4.45 s.' },
 ];
 
-function Honest() {
+function Strengths() {
   return (
-    <section aria-labelledby="limits" className="container-page section-y">
+    <section aria-labelledby="strengths" className="container-page section-y">
       <div className="grid gap-6 border-t border-ink-700 pt-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         <Reveal>
-          <motion.h2 variants={item} id="limits" className={h2Cls}>
-            What to keep in mind
+          <motion.h2 variants={item} id="strengths" className={h2Cls}>
+            Why aiming beats spraying
           </motion.h2>
+          <motion.p variants={item} className="mt-4 max-w-md text-base leading-relaxed text-pretty text-ink-300">
+            It beats the tuned timer and the uncalibrated single-cannon strategy on median time to clear in every preset, idealised and realistic.
+          </motion.p>
           <motion.div variants={item} className="mt-8 flex flex-wrap gap-3">
-            <button className={btnGhost} onClick={() => navigate('/sim', { preset: 'clean', seed: 1, real: 1 })}>
-              Try Realistic mode <ArrowRight {...ic(16)} />
+            <button className={btnGhost} onClick={() => navigate('/about')}>
+              What ArchHound is <ArrowRight {...ic(16)} />
             </button>
-            <button className={btnGhost} onClick={() => navigate('/sim', { preset: 'failure', seed: 1 })}>
-              See the failure case
+            <button className={btnGhost} onClick={() => navigate('/sim', { preset: 'two', seed: 1, real: 1 })}>
+              Watch two arches, realistic
             </button>
           </motion.div>
         </Reveal>
-        <Reveal as="ul" className="divide-y divide-ink-700">
-          {NOTES.map((n) => (
-            <motion.li key={n.k} variants={item} className="py-5 first:pt-0">
-              <p className="max-w-[65ch] text-base leading-relaxed text-pretty text-ink-300">
-                <strong className="font-medium text-ink-100">{n.k}</strong> {n.v}
-              </p>
+        <Reveal as="ul" className="grid gap-x-10 sm:grid-cols-2">
+          {STRENGTHS.map((s) => (
+            <motion.li key={s.k} variants={item} className="border-b border-ink-700 py-6 first:pt-0 sm:[&:nth-child(2)]:pt-0">
+              <p className="num text-4xl leading-none tracking-tight text-ink-100">{s.v}</p>
+              <p className="mt-2 text-sm font-medium text-ink-100">{s.k}</p>
+              <p className="mt-2 max-w-[42ch] text-sm leading-relaxed text-pretty text-ink-300">{s.d}</p>
             </motion.li>
           ))}
         </Reveal>

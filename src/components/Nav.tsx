@@ -8,6 +8,7 @@ const LINKS = [
   { path: '/sim', label: 'Simulator' },
   { path: '/lab', label: 'Lab' },
   { path: '/results', label: 'Results' },
+  { path: '/about', label: 'About' },
 ];
 
 const pill = 'pointer-events-auto rounded-full border border-ink-700 bg-ink-900/80 shadow-card backdrop-blur-md';
@@ -29,9 +30,9 @@ export function Nav() {
             return (
               <button
                 key={l.path}
-                onClick={() => navigate(l.path, l.path === '/' ? undefined : { preset: presetId, seed })}
+                onClick={() => navigate(l.path, l.path === '/' || l.path === '/about' ? undefined : { preset: presetId, seed })}
                 aria-current={active ? 'page' : undefined}
-                className={`h-7 rounded-full px-2.5 text-xs font-medium transition-colors duration-200 sm:px-3.5 sm:text-sm ${
+                className={`h-7 rounded-full px-2.5 text-xs font-medium transition-colors duration-200 sm:px-3.5 sm:text-sm ${l.path === '/' ? 'hidden sm:block' : ''} ${
                   active ? 'bg-ink-100 text-ink-950' : 'text-ink-300 hover:text-ink-100'
                 }`}
               >

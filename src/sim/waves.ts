@@ -32,23 +32,55 @@ export function addNoise(out: Float32Array, noise: number, r: Rng) {
  * Searches arrival times in [from, to] (s, relative to window start).
  * Returns arrival time and an SNR estimate (peak / noise-only correlation level).
  */
-export function measureArrival(x: Float32Array, from: number, to: number, sigma: number): { t: number; snr: number } {
+// Templates depend only on sigma, which takes a handful of values per scenario (one per path length).
+const templates = new Map<number, { half: number; tc: Float32Array; ts: Float32Array; energy: number }>();
+function template(sigma: number) {
+  let tp = templates.get(sigma);
+  if (tp) return tp;
   const half = Math.ceil(3 * sigma * FS);
-  const tw = new Float32Array(2 * half + 1);
   const tc = new Float32Array(2 * half + 1);
   const ts = new Float32Array(2 * half + 1);
   let energy = 0;
   for (let i = -half; i <= half; i++) {
     const dt = i / FS;
     const g = Math.exp((-dt * dt) / (2 * sigma * sigma));
-    tw[i + half] = g;
     tc[i + half] = g * Math.cos(2 * Math.PI * F0 * dt);
     ts[i + half] = g * Math.sin(2 * Math.PI * F0 * dt);
     energy += g * g;
   }
+  if (templates.size > 512) templates.clear(); // bound memory across long sessions
+  templates.set(sigma, (tp = { half, tc, ts, energy }));
+  return tp;
+}
+
+/** k-th smallest of a (reordered in place): Hoare quickselect, same value a full sort would put at index k */
+function select(a: Float64Array, k: number): number {
+  let lo = 0, hi = a.length - 1;
+  while (lo < hi) {
+    const pivot = a[(lo + hi) >> 1];
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (a[i] < pivot) i++;
+      while (a[j] > pivot) j--;
+      if (i <= j) {
+        const t = a[i]; a[i] = a[j]; a[j] = t;
+        i++; j--;
+      }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else return a[k];
+  }
+  return a[k];
+}
+let scratch = new Float64Array(0);
+
+export function measureArrival(x: Float32Array, from: number, to: number, sigma: number): { t: number; snr: number } {
+  const { half, tc, ts, energy } = template(sigma);
   // robust noise estimate over the whole window (pulse occupies a small fraction of it)
-  const abs = Array.from(x, Math.abs).sort((a, b) => a - b);
-  const noiseStd = Math.max(1e-9, 1.4826 * abs[abs.length >> 1]);
+  if (scratch.length !== x.length) scratch = new Float64Array(x.length);
+  for (let n = 0; n < x.length; n++) scratch[n] = Math.abs(x[n]);
+  const noiseStd = Math.max(1e-9, 1.4826 * select(scratch, x.length >> 1));
   const lo = Math.max(half, Math.floor(from * FS));
   const hi = Math.min(x.length - 1 - half, Math.ceil(to * FS));
   const mag = new Float32Array(hi - lo + 1);

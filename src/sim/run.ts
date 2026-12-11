@@ -111,6 +111,7 @@ export function runScenario(cfg: ScenarioConfig, controller: ControllerId, opts:
     return Math.hypot(G[a * 3] - G[b * 3], G[a * 3 + 1] - G[b * 3 + 1], G[a * 3 + 2] - G[b * 3 + 2]) < 0.6;
   };
 
+  const oneBuf = new Float32Array(WIN);
   /** synthesize one cannon pulse at all sensors; window centred on the nominal prediction */
   function pulseWindows(k: number, energy: number, reps: number, keyA: number, keepWave: boolean) {
     const arrivals: number[] = [];
@@ -134,10 +135,11 @@ export function runScenario(cfg: ScenarioConfig, controller: ControllerId, opts:
       const sig = pulseSigma(d, W.dispersion);
       const amp = sGain[s] * pulseAmp(d, energy * cGain[k], W.atten) * keep;
       const x = new Float32Array(WIN);
+      const one = oneBuf;
       for (let r = 0; r < reps; r++) {
         const rn = rngFor(cfg.seed, STREAM.noise, keyA, k, s, r);
         const ta = d / vAt(t) + sOff[s] + cLat[k] + delay + W.jitter * gauss(rn) + (real ? REAL.valveJitter * gauss(rn) : 0) - t0;
-        const one = new Float32Array(WIN);
+        one.fill(0);
         addPulse(one, ta, amp, sig);
         addNoise(one, W.noise, rn);
         if (real) {

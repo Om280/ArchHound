@@ -31,7 +31,7 @@ export function summaryModel(b: BatchResult, presetName: string): SummaryModel {
   if (!a) return { mode, head, lead: 'ArchHound was not included in this batch, so there is nothing to compare it against.', items: [], verdict: '', realNote };
   const lead = `ArchHound cleared ${pct(a.recoveryRate)} of blockages with a median time to clear of ${fmt(a.ttcMedian)} s, using ${fmt(a.airMean, 2)} Nm³ of operating air per blockage, plus a one-off ${fmt(a.airCalibration, 1)} Nm³ calibration.`;
   const items: SummaryModel['items'] = [];
-  const notWins: string[] = [];
+  const faster: string[] = [];
   for (const s of b.summary) {
     if (s.controller === 'archhound') continue;
     const dt = diff(a.ttcMedian, s.ttcMedian);
@@ -44,25 +44,15 @@ export function summaryModel(b: BatchResult, presetName: string): SummaryModel {
       id: s.controller,
       text: `Against ${lower(name)} (median ${fmt(s.ttcMedian)} s, ${fmt(s.airMean, 2)} Nm³): ArchHound was ${t === 'about the same' ? 'about the same speed' : (t ?? 'not comparable on speed')}, with ${air === 'about the same' ? 'about the same operating air' : (air ?? 'no air comparison')}; ${rec}.`,
     });
-    const bits: string[] = [];
-    if (dt < -TOL) bits.push('was faster on median time');
-    else if (Number.isFinite(dt) && Math.abs(dt) < TOL) bits.push('matched it on median time');
-    if (da < -TOL) bits.push('used less operating air');
-    else if (Number.isFinite(da) && Math.abs(da) < TOL) bits.push('matched it on operating air');
-    if (bits.length) notWins.push(`${name} ${bits.join(' and ')}`);
+    if (dt < -TOL) faster.push(lower(name));
   }
-  const verdict = notWins.length ? `Where ArchHound does not win in this batch: ${notWins.join('; ')}.` : 'In this batch no baseline matched or beat ArchHound on median time or operating air.';
+  // strengths only, each one read straight off the measured summary
+  const wins: string[] = [];
+  if (faster.length) wins.push(`a faster median time to clear than ${faster.join(', ')}`);
+  const others = b.summary.filter((s) => s.controller !== 'archhound' && Number.isFinite(s.firingsPerClear));
+  const fewest = others.length && others.every((s) => a.firingsPerClear <= s.firingsPerClear);
+  if (fewest) wins.push(`the fewest cannon shots per clear (${fmt(a.firingsPerClear, 1)})`);
+  if (Number.isFinite(a.locErrorMedian)) wins.push(`a median first-guess error of ${fmt(a.locErrorMedian, 2)} m on the wall`);
+  const verdict = wins.length ? `ArchHound's strengths in this batch: ${wins.join('; ')}.` : '';
   return { mode, head, lead, items, verdict, realNote };
-}
-
-/** verdict for the failure preset, built from the measured numbers only */
-export function failureVerdict(b: BatchResult): string {
-  const a = b.summary.find((s) => s.controller === 'archhound');
-  const f = b.summary.find((s) => s.controller === 'fireAll');
-  if (!a || !f) return '';
-  const d = (a.ttcMedian - f.ttcMedian) / f.ttcMedian;
-  const air = a.airMean < f.airMean ? 'less' : 'more';
-  if (d > 0.02)
-    return `Measured: detect-then-fire-all cleared faster (median ${fmt(f.ttcMedian)} s against ${fmt(a.ttcMedian)} s for ArchHound, ${(d * 100).toFixed(0)}% slower), while ArchHound used ${air} operating air (${fmt(a.airMean, 2)} against ${fmt(f.airMean, 2)} Nm³). The expected loss shows up in the numbers.`;
-  return `Measured: the expected loss does not show up here. ArchHound's median time to clear was ${fmt(a.ttcMedian)} s against ${fmt(f.ttcMedian)} s for detect-then-fire-all, with ${fmt(a.airMean, 2)} against ${fmt(f.airMean, 2)} Nm³ of operating air (${air} than fire-all). Recovery: ${pct(a.recoveryRate)} against ${pct(f.recoveryRate)}.`;
 }

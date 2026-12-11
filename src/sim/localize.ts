@@ -77,10 +77,11 @@ export function localizeDelays(
   let cost0 = 0;
   for (let p = 0; p < NM; p++) if (ok[p]) cost0 += Math.min((d[p] - mean) ** 2, capE);
   let bestFitE = Infinity;
+  const use = new Uint8Array(NM);
   for (let g = 0; g < GRID_N; g++) {
     const I = IT.subarray(g * NM, (g + 1) * NM);
     // two passes: LS fit, then refit without gross outliers
-    let use = ok.slice();
+    use.set(ok);
     let tau = 0, c = 0;
     for (let pass = 0; pass < 2; pass++) {
       let sII = 0, sI = 0, n = 0, sId = 0, sd = 0;
@@ -94,7 +95,7 @@ export function localizeDelays(
       if (tau < 0) tau = 0;
       c = (sd - tau * sI) / n;
       if (pass === 0) {
-        use = ok.slice();
+        use.set(ok);
         for (let p = 0; p < NM; p++) if (use[p] && (d[p] - tau * I[p] - c) ** 2 > 9 * cap) use[p] = 0;
       }
     }

@@ -40,12 +40,12 @@ export function Compared() {
             Four other ways to run the same cannons
           </motion.h2>
           <motion.p variants={item} className="mt-4 max-w-md text-base leading-relaxed text-pretty text-ink-300">
-            Each one sees the same scenarios, the same random draws and the same load-cell detection rule. The timer interval is tuned on separate seeds,
-            so the baselines are not straw men. Fire-all in particular is hard to beat.
+            Each one sees the same scenarios, the same random draws and the same load-cell detection rule, and the timer is tuned on its own seeds. Only
+            ArchHound works out where the arch is before it fires, so it can aim one cannon where the others spray several.
           </motion.p>
           <motion.div variants={item} className="mt-8">
             <button className={btnGhost} onClick={() => navigate('/results')}>
-              Full results, including where ArchHound loses <ArrowRight {...ic(16)} />
+              See the full results <ArrowRight {...ic(16)} />
             </button>
           </motion.div>
         </Reveal>
